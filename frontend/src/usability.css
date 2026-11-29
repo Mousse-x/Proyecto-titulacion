@@ -557,3 +557,38 @@ abbr[title] { text-decoration: underline dotted; cursor: help; }
 .eval-indicator-hint-close:hover, .eval-indicator-hint-close:focus-visible { background: #f5e9b8; color: var(--hint-text); outline: none; }
 @media (max-width: 560px) { .eval-indicator-hint { width: min(290px, calc(100vw - 24px)); right: -60px; } .eval-indicator-hint::before { right: 88px; } }
 @media (prefers-reduced-motion: reduce) { .eval-indicator-hint { animation: none; opacity: 1; } }
+
+/* ── Verificación OTP ─────────────────────────────────────────── */
+.otp-panel { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.otp-icon {
+  width: 64px; height: 64px; border-radius: 50%;
+  display: grid; place-items: center;
+  color: var(--primary, #0067b8);
+  background: color-mix(in srgb, var(--primary, #0067b8) 10%, #fff);
+  margin: 4px 0 18px;
+}
+.otp-title { font-size: 1.375rem; font-weight: 700; color: #1f2937; margin: 0 0 6px; }
+.otp-text { font-size: .875rem; color: #666; line-height: 1.55; margin: 0 0 22px; max-width: 340px; }
+.otp-text strong { color: #1f2937; font-weight: 600; }
+.otp-boxes { display: flex; justify-content: center; gap: 10px; }
+.otp-box {
+  width: 48px; height: 56px; padding: 0;
+  text-align: center; font-size: 1.5rem; font-weight: 600; color: #1f2937;
+  border: 1.5px solid #d1d5db; border-radius: 10px; background: #fff;
+  transition: border-color .15s ease, box-shadow .15s ease;
+  caret-color: var(--primary, #0067b8);
+}
+.otp-box:focus { outline: none; border-color: var(--primary, #0067b8); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary, #0067b8) 18%, transparent); }
+.otp-box.is-filled { border-color: #9ca3af; }
+.otp-box.is-invalid { border-color: var(--danger, #ef4444); }
+.otp-box:disabled { background: #f3f4f6; }
+.otp-actions { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
+.otp-link { background: none; border: none; padding: 4px 0; cursor: pointer; font-size: .8125rem; color: #6b7280; }
+.otp-link:hover:not(:disabled) { color: #1f2937; }
+.otp-link-strong { color: var(--primary, #0067b8); font-weight: 600; }
+.otp-link:disabled { color: #9ca3af; cursor: default; font-weight: 500; }
+.otp-footnote { margin: 20px 0 0; font-size: .75rem; color: #9ca3af; line-height: 1.5; }
+@media (max-width: 420px) {
+  .otp-boxes { gap: 6px; }
+  .otp-box { width: 40px; height: 50px; font-size: 1.3rem; }
+}

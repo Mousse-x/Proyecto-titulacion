@@ -1,10 +1,84 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../api/client';
 import { EyeIcon, EyeOffIcon } from '../../components/common/ActionIcons';
 
 const ROLE_REDIRECTS = { 1: '/admin/dashboard', 2: '/university/dashboard', 3: '/university/dashboard', 4: '/auditor/dashboard' };
+
+const OTP_LENGTH = 6;
+const RESEND_COOLDOWN = 60;
+
+/** Oculta parte del correo: usuario@dominio.edu.ec -> u•••••@dominio.edu.ec */
+function maskEmail(email = '') {
+  const [user, domain] = email.split('@');
+  if (!domain) return email;
+  return `${user.slice(0, 1)}•••••@${domain}`;
+}
+
+/** Seis casillas de un dígito. Acepta pegar el código completo y moverse con flechas/borrar. */
+function OtpBoxes({ value, onChange, disabled, invalid }) {
+  const refs = useRef([]);
+  const digits = Array.from({ length: OTP_LENGTH }, (_, i) => value[i] || '');
+
+  useEffect(() => { refs.current[0]?.focus(); }, []);
+
+  const focusAt = (i) => refs.current[Math.max(0, Math.min(OTP_LENGTH - 1, i))]?.focus();
+
+  const fillFrom = (start, text) => {
+    const clean = text.replace(/\D/g, '');
+    if (!clean) return;
+    const next = digits.slice();
+    let i = start;
+    for (const ch of clean) {
+      if (i >= OTP_LENGTH) break;
+      next[i++] = ch;
+    }
+    onChange(next.join(''));
+    focusAt(i);
+  };
+
+  const handleKeyDown = (i, e) => {
+    if (e.key === 'Backspace') {
+      e.preventDefault();
+      const next = digits.slice();
+      if (next[i]) {
+        next[i] = '';
+      } else if (i > 0) {
+        next[i - 1] = '';
+        focusAt(i - 1);
+      }
+      onChange(next.join(''));
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault(); focusAt(i - 1);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault(); focusAt(i + 1);
+    }
+  };
+
+  return (
+    <div className="otp-boxes" role="group" aria-label="Código de verificación de 6 dígitos">
+      {digits.map((d, i) => (
+        <input
+          key={i}
+          ref={el => { refs.current[i] = el; }}
+          type="text"
+          inputMode="numeric"
+          autoComplete={i === 0 ? 'one-time-code' : 'off'}
+          maxLength={OTP_LENGTH}
+          className={`otp-box${d ? ' is-filled' : ''}${invalid ? ' is-invalid' : ''}`}
+          value={d}
+          disabled={disabled}
+          aria-label={`Dígito ${i + 1} de ${OTP_LENGTH}`}
+          onFocus={e => e.target.select()}
+          onKeyDown={e => handleKeyDown(i, e)}
+          onPaste={e => { e.preventDefault(); fillFrom(i, e.clipboardData.getData('text')); }}
+          onChange={e => fillFrom(i, e.target.value.slice(-OTP_LENGTH))}
+        />
+      ))}
+    </div>
+  );
+}
 
 export default function Login() {
   const { login, verify2fa, loading, error, errorData } = useAuth();
@@ -18,6 +92,15 @@ export default function Login() {
   const [showOtp, setShowOtp] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [tempEmail, setTempEmail] = useState('');
+  const [resendIn, setResendIn] = useState(0);
+  const [resendNotice, setResendNotice] = useState(false);
+
+  // Cuenta regresiva para poder reenviar el código
+  useEffect(() => {
+    if (!showOtp || resendIn <= 0) return undefined;
+    const t = setTimeout(() => setResendIn(v => v - 1), 1000);
+    return () => clearTimeout(t);
+  }, [showOtp, resendIn]);
 
   // Register form
   const [regForm, setRegForm] = useState({ fullName: '', email: '', password: '', confirm: '' });
@@ -41,14 +124,29 @@ export default function Login() {
     if (res?.requires_2fa) {
       setShowOtp(true);
       setTempEmail(res.email);
+      setOtpCode('');
+      setResendIn(RESEND_COOLDOWN);
+      setResendNotice(false);
     } else if (res === true) {
       const saved = JSON.parse(sessionStorage.getItem('auth_user') || 'null');
       navigate(ROLE_REDIRECTS[saved?.role_id] || '/login');
     }
   };
 
+  const handleResend = async () => {
+    if (resendIn > 0 || loading) return;
+    setResendNotice(false);
+    const res = await login(form.email, form.password);
+    if (res?.requires_2fa) {
+      setOtpCode('');
+      setResendIn(RESEND_COOLDOWN);
+      setResendNotice(true);
+    }
+  };
+
   const handleOtp = async (e) => {
     e.preventDefault();
+    if (otpCode.length !== OTP_LENGTH) return;
     const ok = await verify2fa(tempEmail, otpCode);
     if (ok) {
       const saved = JSON.parse(sessionStorage.getItem('auth_user') || 'null');
@@ -109,7 +207,7 @@ export default function Login() {
         email: regForm.email.trim().toLowerCase(),
         password: regForm.password,
       });
-      setRegSuccess(true);
+      setRegSuccess(regForm.email.trim().toLowerCase());
       setRegForm({ fullName: '', email: '', password: '', confirm: '' });
     } catch (err) {
       setRegError(err.response?.data?.error || 'Error al registrar. Intente de nuevo.');
@@ -210,7 +308,7 @@ export default function Login() {
           </div>
 
           {/* Tabs — solo login y register, forgot es un panel oculto */}
-          {tab !== 'forgot' && tab !== 'home' && (
+          {tab !== 'forgot' && tab !== 'home' && !(tab === 'login' && showOtp) && (
             <div style={{
               display: 'flex', gap: 4,
               background: 'var(--bg-tertiary)',
@@ -303,47 +401,69 @@ export default function Login() {
                 </div>
               ) : showOtp ? (
                 /* ── Formulario de OTP ── */
-                <>
-                  <h2 className="login-title">Verificación de 2 Pasos</h2>
-                  <p className="login-subtitle">Ingresa el código OTP que enviamos a tu correo</p>
-                  <div className="otp-wait-note" role="note">
-                    <span className="otp-wait-icon" aria-hidden="true">⏱</span>
-                    <div>
-                      <strong>El correo puede tardar de 2 a 5 minutos en llegar.</strong>
-                      <span>Si no lo ves, revisa también la carpeta de spam o correo no deseado. No cierres esta ventana mientras esperas.</span>
-                    </div>
+                <div className="otp-panel">
+                  <div className="otp-icon" aria-hidden="true">
+                    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                      <rect x="9" y="10.5" width="6" height="5" rx="1" />
+                      <path d="M10.5 10.5V9a1.5 1.5 0 0 1 3 0v1.5" />
+                    </svg>
                   </div>
-                  <form className="login-form" onSubmit={handleOtp} autoComplete="off">
-                    <div className="form-group">
-                      <label className="form-label" htmlFor="otp-code">Código OTP (6 dígitos)</label>
-                      <input
-                        id="otp-code"
-                        type="text"
-                        className="form-input"
-                        placeholder="123456"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        value={otpCode}
-                        /* Acepta el código pegado con espacios, guiones o texto alrededor: se quedan solo los 6 dígitos. */
-                        onChange={e => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        required
-                      />
-                    </div>
+                  <h2 className="otp-title">Verificación de 2 pasos</h2>
+                  <p className="otp-text">
+                    Enviamos un código de 6 dígitos a <strong>{maskEmail(tempEmail)}</strong>. Ingrésalo para continuar.
+                  </p>
+
+                  <form onSubmit={handleOtp} autoComplete="off" style={{ width: '100%' }}>
+                    <OtpBoxes
+                      value={otpCode}
+                      onChange={v => setOtpCode(v)}
+                      disabled={loading}
+                      invalid={!!error}
+                    />
+
                     {error && (
-                      <div className="alert alert-danger" style={{ borderRadius: 'var(--radius)' }}>
+                      <div className="alert alert-danger" style={{ borderRadius: 'var(--radius)', marginTop: 14, textAlign: 'left' }}>
                         ⚠️ {error}
                       </div>
                     )}
-                    <button type="submit" className="btn btn-primary btn-lg" disabled={loading} style={{ width: '100%', marginTop: 4 }}>
-                      {loading ? <><span className="spinner" style={{ width: 18, height: 18 }} /> Verificando...</> : 'Verificar OTP'}
+                    {resendNotice && !error && (
+                      <div className="alert alert-success" style={{ borderRadius: 'var(--radius)', marginTop: 14, textAlign: 'left' }}>
+                        Te enviamos un nuevo código. El anterior ya no es válido.
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      className="btn btn-primary btn-lg"
+                      disabled={loading || otpCode.length !== OTP_LENGTH}
+                      style={{ width: '100%', marginTop: 20 }}
+                    >
+                      {loading ? <><span className="spinner" style={{ width: 18, height: 18 }} /> Verificando...</> : 'Verificar y entrar'}
                     </button>
-                    <p style={{ textAlign: 'center', marginTop: 16 }}>
-                      <button type="button" onClick={() => setShowOtp(false)} style={{ background: 'none', border: 'none', color: 'var(--text-subtle)', cursor: 'pointer', fontSize: '0.8125rem' }}>
-                        ← Volver al login
-                      </button>
-                    </p>
                   </form>
-                </>
+
+                  <div className="otp-actions">
+                    <button type="button" className="otp-link" onClick={() => { setShowOtp(false); setOtpCode(''); setResendNotice(false); }}>
+                      ← Volver al inicio de sesión
+                    </button>
+                    <button
+                      type="button"
+                      className="otp-link otp-link-strong"
+                      onClick={handleResend}
+                      disabled={resendIn > 0 || loading}
+                    >
+                      {resendIn > 0
+                        ? `Reenviar código (${Math.floor(resendIn / 60)}:${String(resendIn % 60).padStart(2, '0')})`
+                        : 'Reenviar código'}
+                    </button>
+                  </div>
+
+                  <p className="otp-footnote">
+                    El código vence en 5 minutos y puede tardar unos minutos en llegar; revisa también tu carpeta de spam.
+                    No compartas este código con nadie.
+                  </p>
+                </div>
               ) : (
                 /* ── Formulario de login ── */
                 <>
@@ -432,20 +552,47 @@ export default function Login() {
           {/* ── REGISTER PANEL ── */}
           {tab === 'register' && (
             <>
-              <h2 className="login-title">Crear cuenta</h2>
-              <p className="login-subtitle">Regístrate como auditor del sistema de transparencia</p>
+              {!regSuccess && (
+                <>
+                  <h2 className="login-title">Crear cuenta</h2>
+                  <p className="login-subtitle">Regístrate como auditor del sistema de transparencia</p>
+                </>
+              )}
 
               {regSuccess ? (
-                <div style={{ textAlign: 'center', padding: '32px 0' }}>
-                  <div style={{ fontSize: '3rem', marginBottom: 16 }}>✅</div>
-                  <div style={{ fontSize: '1.125rem', fontWeight: 700, color: 'var(--success)', marginBottom: 8 }}>
-                    ¡Cuenta creada exitosamente!
+                <div className="reg-success" role="status">
+                  <div className="reg-success-icon" aria-hidden="true">
+                    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
                   </div>
-                  <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', marginBottom: 24 }}>
-                    Tu cuenta ha sido registrada con el rol de <strong>Auditor</strong>. Ya puedes iniciar sesión.
+                  <h2 className="reg-success-title">¡Cuenta creada!</h2>
+                  <p className="reg-success-text">
+                    Tu registro se completó correctamente. Ya puedes ingresar al sistema.
                   </p>
-                  <button className="btn btn-primary" onClick={() => { setTab('login'); setRegSuccess(false); }}>
-                    → Ir a iniciar sesión
+
+                  <dl className="reg-success-details">
+                    <div>
+                      <dt>Correo</dt>
+                      <dd>{regSuccess}</dd>
+                    </div>
+                    <div>
+                      <dt>Rol asignado</dt>
+                      <dd><span className="reg-success-badge">Auditor</span></dd>
+                    </div>
+                  </dl>
+
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-lg"
+                    style={{ width: '100%' }}
+                    onClick={() => {
+                      const email = regSuccess;
+                      switchTab('login');
+                      setForm(p => ({ ...p, email, password: '' }));
+                    }}
+                  >
+                    Iniciar sesión
                   </button>
                 </div>
               ) : (
@@ -542,18 +689,18 @@ export default function Login() {
                   <button type="submit" className="btn btn-primary btn-lg" disabled={regLoading} style={{ width: '100%', marginTop: 4 }}>
                     {regLoading ? (
                       <><span className="spinner" style={{ width: 18, height: 18 }} /> Registrando...</>
-                    ) : '✦ Crear cuenta'}
+                    ) : 'Crear cuenta'}
                   </button>
                 </form>
               )}
 
-              <p style={{ textAlign: 'center', marginTop: 16, fontSize: '0.8125rem', color: 'var(--text-subtle)' }}>
+              {!regSuccess && <p style={{ textAlign: 'center', marginTop: 16, fontSize: '0.8125rem', color: 'var(--text-subtle)' }}>
                 ¿Ya tienes cuenta?{' '}
                 <button type="button" onClick={() => switchTab('login')}
                   style={{ background: 'none', border: 'none', color: 'var(--primary-light)', fontWeight: 600, cursor: 'pointer', fontSize: 'inherit' }}>
                   Inicia sesión
                 </button>
-              </p>
+              </p>}
             </>
           )}
 
@@ -643,7 +790,7 @@ export default function Login() {
                     >
                       {forgotLoading ? (
                         <><span className="spinner" style={{ width: 18, height: 18 }} /> Enviando...</>
-                      ) : '📧 Enviar enlace de recuperación'}
+                      ) : 'Enviar enlace de recuperación'}
                     </button>
                   </form>
                 </>
