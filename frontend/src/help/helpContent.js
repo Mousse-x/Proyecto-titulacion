@@ -18,7 +18,7 @@ export const DIMENSIONS = [
 export const GLOSSARY = [
   { term: 'ITI · Índice de Transparencia Institucional', def: 'Resultado único (0–100 %) de una universidad. Integra el componente nacional LOTAIP y el componente internacional en ocho dimensiones (D1–D8). Se calcula como ITI = Σ (peso de la dimensión × puntaje de la dimensión). Es «Provisional» mientras falten indicadores por resolver.' },
   { term: 'Componente nacional (LOTAIP)', def: 'Cumplimiento de los 24 numerales del artículo 19 de la Ley Orgánica de Transparencia y Acceso a la Información Pública, evaluado sobre los documentos publicados en el Portal Nacional de Transparencia de la Defensoría del Pueblo (DPE).' },
-  { term: 'Componente internacional (complementario)', def: 'Indicadores derivados de referentes internacionales (OGP, OCDE, ODS 16, WCAG, Open Data Charter) verificados con evidencia web citada. Se evalúa una vez al año y se aplica a todos los meses de ese año.' },
+  { term: 'Componente internacional (complementario)', def: 'Indicadores derivados de referentes internacionales (Dyntra, Fundación Haz, OGP, OCDE OURdata, WCAG 2.2, Open Data Charter) verificados con evidencia web citada. Se evalúa una vez al año y se aplica a todos los meses de ese año.' },
   { term: 'SITA', def: 'Índice de transparencia activa LOTAIP: promedio de CTA, ETA, RP y CI. SITA = (CTA + ETA + RP + CI) / 4.' },
   { term: 'CTA', def: 'Información completa y actualizada: el formato publicado contiene los datos exigidos por la norma.' },
   { term: 'ETA', def: 'Estructura de datos abiertos: el conjunto de datos, metadatos y diccionario respetan la estructura oficial.' },

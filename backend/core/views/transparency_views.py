@@ -9,6 +9,7 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
 from ..middleware import require_auth, require_role
+from .common import _log
 from ..models import IntegratedIndicator, TransparencyDimension
 from ..services.integrated_transparency import serialize_model, update_weights
 
@@ -75,15 +76,41 @@ def transparency_model(request):
         except Exception as exc:
             return JsonResponse({'error': str(exc)}, status=400)
     if request.method == 'PUT':
-        _, err = require_role(request, [1])
+        user, err = require_role(request, [1])
         if err:
             return err
         try:
             payload = json.loads(request.body or b'{}')
-            return JsonResponse(update_weights(payload))
+            before = _weights_snapshot()
+            model = update_weights(payload)
+            changes = _weight_changes(before, _weights_snapshot())
+            if changes:
+                _log(
+                    user.id,
+                    'ACTUALIZAR_PESOS',
+                    table_name='evaluation.transparency_dimensions',
+                    description='Ponderaciones modificadas (anterior → nuevo): ' + '; '.join(changes),
+                    module='ponderaciones',
+                )
+            return JsonResponse(model)
         except (ValueError, TypeError, json.JSONDecodeError) as exc:
             return JsonResponse({'error': str(exc)}, status=400)
     return JsonResponse({'error': 'Método no permitido'}, status=405)
+
+
+def _weights_snapshot():
+    """Pesos vigentes por código, para dejar en auditoría qué cambió."""
+    weights = {row.code: row.weight_percent for row in TransparencyDimension.objects.filter(is_active=True)}
+    weights.update({row.code: row.weight_percent for row in IntegratedIndicator.objects.filter(is_active=True)})
+    return weights
+
+
+def _weight_changes(before, after):
+    return [
+        f'{code}: {before[code]}% → {after[code]}%'
+        for code in sorted(after)
+        if code in before and before[code] != after[code]
+    ]
 
 
 @csrf_exempt

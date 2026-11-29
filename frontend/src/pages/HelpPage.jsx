@@ -206,7 +206,7 @@ export default function HelpPage() {
                 </div>
                 <div className="help-item help-item-accent">
                   <strong>Parte internacional · complementaria</strong>
-                  <p>Revisa buenas prácticas internacionales (OGP, OCDE, ODS 16, WCAG, Open Data Charter) con evidencia en la web. Se evalúa una vez al año.</p>
+                  <p>Revisa buenas prácticas internacionales (Dyntra, Fundación Haz, OGP, OCDE OURdata, WCAG 2.2, Open Data Charter) con evidencia en la web. Se evalúa una vez al año.</p>
                 </div>
               </div>
               <ol className="help-flow">

@@ -3,7 +3,7 @@ import json
 
 from django.contrib.auth.hashers import make_password
 from django.db import connection
-from django.test import TransactionTestCase
+from django.test import SimpleTestCase, TransactionTestCase
 from django.utils import timezone
 
 from ..audit import action_for, module_for, record_id_for
@@ -96,3 +96,24 @@ class AuditMiddlewareTests(TransactionTestCase):
 
         errors = self.client.get('/api/audit/errors/?q=BORRAR', **self.auth).json()
         self.assertIn('results', errors)
+
+
+class WeightChangeAuditTests(SimpleTestCase):
+    def test_lists_only_changed_weights_with_previous_and_new_value(self):
+        from decimal import Decimal
+        from core.views.transparency_views import _weight_changes
+
+        before = {'D1': Decimal('15.00'), 'D2': Decimal('10.00'), 'IND-01': Decimal('4.00')}
+        after = {'D1': Decimal('20.00'), 'D2': Decimal('10.00'), 'IND-01': Decimal('5.00')}
+
+        self.assertEqual(
+            _weight_changes(before, after),
+            ['D1: 15.00% → 20.00%', 'IND-01: 4.00% → 5.00%'],
+        )
+
+    def test_no_changes_returns_empty_list(self):
+        from decimal import Decimal
+        from core.views.transparency_views import _weight_changes
+
+        weights = {'D1': Decimal('15.00')}
+        self.assertEqual(_weight_changes(weights, dict(weights)), [])

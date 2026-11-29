@@ -121,7 +121,7 @@ function htmlReport({ title, filters, rows, logoUrl, autoPrint = false }) {
     <div>
       <div class="institution">Escuela Superior Politécnica de Chimborazo - DTIC</div>
       <div class="title">${escapeHtml(title)}</div>
-      <div class="subtitle">Sistema de Transparencia Institucional | LOTAIP, OGP, OCDE y ODS</div>
+      <div class="subtitle">Sistema de Transparencia Institucional | LOTAIP e Índice de Transparencia Institucional (ITI)</div>
     </div>
   </div>
   <div class="meta">${filters.map(([label, value]) => `<div>${escapeHtml(label)}<strong>${escapeHtml(value)}</strong></div>`).join('')}</div>

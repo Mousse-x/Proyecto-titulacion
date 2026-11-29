@@ -279,13 +279,13 @@ export default function Login() {
             Transparencia<br />Institucional
           </h1>
           <p style={{ fontSize: '1.0625rem', color: 'var(--text-muted)', lineHeight: 1.7, maxWidth: 420 }}>
-            Plataforma de evaluación del índice de transparencia en universidades públicas ecuatorianas, basada en LOTAIP y criterios internacionales OGP, OCDE y ODS.
+            Plataforma de evaluación del índice de transparencia en universidades públicas ecuatorianas, basada en la LOTAIP y en criterios internacionales que se integran en el Índice de Transparencia Institucional (ITI).
           </p>
         </div>
 
         {/* Feature pills */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-          {['📊 Indicadores LOTAIP', '⚖️ Ponderación Multicriteria', '🏆 Rankings Nacionales', '📁 Carga Documental', '🔍 Auditoría en línea', '📈 OGP · OCDE · ODS'].map(f => (
+          {['📊 Indicadores LOTAIP', '⚖️ Ponderación Multicriteria', '🏆 Rankings Nacionales', '📁 Carga Documental', '🔍 Auditoría en línea', '📈 Índice integrado ITI'].map(f => (
             <span key={f} className="tag" style={{ fontSize: '0.8125rem' }}>{f}</span>
           ))}
         </div>
@@ -348,7 +348,7 @@ export default function Login() {
             <div className="login-home">
               <h2 className="login-title">Sistema de Transparencia Institucional</h2>
               <p className="login-subtitle">
-                Consulta, registra y evalua informacion publica con criterios LOTAIP, OGP, OCDE y ODS.
+                Consulta, registra y evalúa información pública con la LOTAIP y criterios internacionales integrados en el ITI.
               </p>
               <div className="login-home-actions">
                 <button type="button" className="btn btn-primary btn-lg" onClick={() => switchTab('login')}>
