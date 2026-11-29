@@ -514,20 +514,29 @@ export default function Login() {
 
                     {/* Error con intentos restantes */}
                     {error && (
-                      <div className="alert alert-danger" style={{ borderRadius: 'var(--radius)' }}>
-                        ⚠️ {error}
-                        {errorData?.remaining != null && errorData.remaining > 0 && (
-                          <span style={{ display: 'block', marginTop: 4, fontSize: '0.8rem', opacity: 0.85 }}>
-                            Intentos restantes: <strong>{errorData.remaining}</strong>
-                          </span>
-                        )}
+                      <div className="login-error" role="alert">
+                        <svg className="login-error-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <circle cx="12" cy="12" r="10" />
+                          <line x1="12" y1="8" x2="12" y2="12" />
+                          <line x1="12" y1="16" x2="12.01" y2="16" />
+                        </svg>
+                        <div className="login-error-body">
+                          <strong>{error}</strong>
+                          {errorData?.remaining != null && errorData.remaining > 0 && (
+                            <span>
+                              Te {errorData.remaining === 1 ? 'queda' : 'quedan'}{' '}
+                              <b className="login-error-count">{errorData.remaining} {errorData.remaining === 1 ? 'intento' : 'intentos'}</b>{' '}
+                              antes de que la cuenta se bloquee.
+                            </span>
+                          )}
+                        </div>
                       </div>
                     )}
 
                     <button type="submit" className="btn btn-primary btn-lg" disabled={loading} style={{ width: '100%', marginTop: 4 }}>
                       {loading ? (
                         <><span className="spinner" style={{ width: 18, height: 18 }} /> Verificando...</>
-                      ) : '→ Ingresar al Sistema'}
+                      ) : 'Ingresar al sistema'}
                     </button>
                   </form>
 

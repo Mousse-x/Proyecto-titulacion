@@ -592,3 +592,28 @@ abbr[title] { text-decoration: underline dotted; cursor: help; }
   .otp-boxes { gap: 6px; }
   .otp-box { width: 40px; height: 50px; font-size: 1.3rem; }
 }
+
+/* ── Aviso de error en el login ───────────────────────────────── */
+.login-error {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--danger, #cf2027) 30%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--danger, #cf2027) 7%, #fff);
+  color: var(--danger, #cf2027);
+  text-align: left;
+}
+.login-error-icon { flex: 0 0 auto; margin-top: 1px; }
+.login-error-body { display: flex; flex-direction: column; gap: 2px; line-height: 1.4; }
+.login-error-body strong { font-size: .875rem; font-weight: 600; }
+.login-error-body span { font-size: .8125rem; color: #7f1d1d; }
+.login-error-count {
+  display: inline-block;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--danger, #cf2027);
+  color: #fff;
+  font-weight: 700;
+  font-size: .8125rem;
+  line-height: 1.5;
+}
