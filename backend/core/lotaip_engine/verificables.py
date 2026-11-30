@@ -330,11 +330,12 @@ def justified_exception(dictionary, field, aliases=()):
         # Nota general: la fila «Descripción» del diccionario explica la
         # ausencia de todo el formato («No aplica debido a que...»).
         general_note = label == 'descripcion' and any(
-            marker in description for marker in ('no aplica', 'informacion no disponible'))
+            marker in description for marker in ('no aplica', 'no disponible'))
         if label not in labels and not explicit_note and not general_note:
             continue
         # La columna del campo no cuenta como justificación.
-        reason = description.replace('no aplica', '').replace('informacion no disponible', '').strip()
+        reason = (description.replace('no aplica', '').replace('informacion no disponible', '')
+                  .replace('no disponible', '').strip())
         if len(reason) >= 15 and len(reason.split()) >= 4:
             return True
     return False

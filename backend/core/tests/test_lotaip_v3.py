@@ -351,6 +351,19 @@ class MatrixTests(SimpleTestCase):
                                                         'no se recibieron donativos durante el mes.']]
         self.assertEqual(self.run_links(files)[0], 'SIN EVALUACIÓN')
 
+    def test_no_disponible_with_dictionary_note_is_not_evaluated(self):
+        # Caso real EPN numeral 20 (2025): «No disponible» explicado en el diccionario.
+        fetch, ai = MagicMock(), MagicMock()
+        files = self.files([['Sin donativos', 'No disponible']],
+                           'No disponible; La institución se encuentra en proceso de definición de políticas.')
+        result = self.run_links(files, fetch, ai)
+        self.assertEqual(result[0], 'SIN EVALUACIÓN')
+        self.assertTrue(result[2][0]['exception'])
+        fetch.assert_not_called(); ai.assert_not_called()
+
+    def test_no_disponible_without_dictionary_note_fails(self):
+        self.assertEqual(self.run_links(self.files([['Donativo', 'No disponible']], 'NO DISPONIBLE'))[0], 'NO')
+
     def test_ai_context_names_the_evaluated_institution_and_page_count(self):
         files = self.files([['Donativo A', 'https://example.org/a']])
         seen = []

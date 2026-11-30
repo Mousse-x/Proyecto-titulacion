@@ -140,6 +140,23 @@ class LotaipRubricTests(SimpleTestCase):
             Path(directory, "Conjunto de datos.csv").write_text("nombre;valor\ndato;valor\n", encoding="utf-8")
             self.assertEqual(evaluate_package(evidence(), files)["criterios"][1]["sugerencia"], 0)
 
+    def test_metadata_exceptions_do_not_require_dictionary_note(self):
+        # Caso real EPN numeral 12 (2025): metadato «otros mecanismos» = No aplica.
+        def cta_for(metadata_value, data_value="valor"):
+            with TemporaryDirectory() as directory, override_settings(MEDIA_ROOT=directory):
+                content = {"Metadatos": f"Campo,Valor\nEnlace para otros mecanismos,{metadata_value}\n",
+                           "Diccionario": "Campo,Descripcion\nnombre,Nombre del dato\n",
+                           "Conjunto de datos": f"nombre,valor\ndato,{data_value}\n"}
+                files = []
+                for title, text in content.items():
+                    Path(directory, f"{title}.csv").write_text(text, encoding="utf-8")
+                    files.append(evidence(title=title, path=f"{title}.csv"))
+                return evaluate_package(evidence(), files)["criterios"][0]["sugerencia"]
+        self.assertNotEqual(cta_for("No aplica"), 0.5)
+        self.assertNotEqual(cta_for("No disponible"), 0.5)
+        # En el conjunto de datos, «No disponible» sin nota sí baja el CTA.
+        self.assertEqual(cta_for("https://example.org", "No disponible"), 0.5)
+
     def test_applicability_matches_article_19_table_7(self):
         for number in range(1, 25):
             rows = {c["id"]: c for c in evaluate_package(evidence(number), [])["criterios"]}

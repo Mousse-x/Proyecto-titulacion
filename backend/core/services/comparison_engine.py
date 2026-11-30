@@ -67,7 +67,7 @@ def normalize_text(text):
     return text
 
 
-ABSENCE_MARKERS = {"no aplica", "informacion no disponible"}
+ABSENCE_MARKERS = {"no aplica", "informacion no disponible", "no disponible"}
 
 EMAIL_RE = re.compile(
     r"^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@"

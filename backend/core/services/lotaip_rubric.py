@@ -221,7 +221,11 @@ def evaluate_package(evidence, siblings, check_online=False, fetch=None, previou
         content = files.get(kind, {}).get("rows", [])
         for row in content[1:] if kind == "Conjunto de datos" else content:
             for index, cell in enumerate(row):
-                if absence_marker(cell):
+                marker = absence_marker(cell)
+                # El diccionario describe las columnas del conjunto, no las filas
+                # de Metadatos: una excepción allí (p. ej. «otros mecanismos de
+                # rendición de cuentas: No aplica») no puede exigir su nota.
+                if marker and kind == "Conjunto de datos":
                     field = content[0][index] if kind == "Conjunto de datos" and index < len(content[0]) else row[0]
                     explained = explained and justified_exception(dictionary_rows, field)
     complete = not missing and all(not d.get("error") and not d.get("required_empty") and not d.get("ragged") for d in files.values())
