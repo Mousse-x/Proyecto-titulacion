@@ -1,4 +1,4 @@
-﻿__pycache__/
+__pycache__/
 *.pyc
 venv/
 .venv/
@@ -6,8 +6,15 @@ node_modules/
 dist/
 .env
 backend/.freellmapi-key
+
 # Archivos subidos/generados por la app
 backend/media/evidences/
+
+# Temporales de pruebas y herramientas
+backend/.test-lotaip/
+.codex*/
+tmp/
+qa_render*/
 
 # Paquete de despliegue local (dump de BD, evidencias y .env del servidor)
 despliegue/

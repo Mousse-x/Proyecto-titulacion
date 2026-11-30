@@ -22,14 +22,20 @@ Crear el entorno virtual con python -m venv .venv (Python 3.14).
 Instalar dependencias con .venv\Scripts\python.exe -m pip install -r requirements.txt
 Instalar el navegador del scraper con .venv\Scripts\python.exe -m playwright install chromium
 Instalar Tesseract OCR con el idioma español (spa) para el motor LOTAIP.
-Crear la base PostgreSQL transparencia_universitaria con los scripts de la carpeta BD.
+Crear la base PostgreSQL transparencia_universitaria con los scripts de la carpeta database.
 Ejecutar migraciones con .venv\Scripts\python.exe manage.py migrate
 Crear el administrador general con .venv\Scripts\python.exe manage.py crear_admin correo@dominio.ec
 Comprobar los servicios con .venv\Scripts\python.exe manage.py check_lotaip_services
 Levantar el servidor con .venv\Scripts\python.exe manage.py runserver
 Normalmente quedará corriendo en http://127.0.0.1:8000
 
-Estructura (arquitectura de 3 capas, MVT de Django adaptado a JSON):
+Estructura de carpetas:
+backend/: API REST en Django.
+frontend/: aplicación web en React (Vite).
+database/: scripts SQL de PostgreSQL (esquema y migraciones manuales).
+docs/: documentación técnica, diagramas y guía de despliegue.
+
+Arquitectura (3 capas, MVT de Django adaptado a JSON):
 backend/core/models.py: modelos y acceso a datos (Django ORM sobre PostgreSQL).
 backend/core/views/: controladores HTTP por dominio (auth, usuarios, universidades, indicadores, evidencias, validación, auditoría, feedback, dashboard).
 backend/core/services/ y backend/core/lotaip_engine/: lógica de negocio (evaluación LOTAIP, índice internacional, scraper DPE, procesamiento de documentos).
