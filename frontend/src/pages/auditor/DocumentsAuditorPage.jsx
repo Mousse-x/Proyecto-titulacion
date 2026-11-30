@@ -4,6 +4,7 @@ import { ArrowLeftIcon, DownloadIcon, EyeIcon, FolderIcon } from '../../componen
 import UniversityLogo from '../../components/common/UniversityLogo';
 import * as XLSX from 'xlsx';
 import mammoth from 'mammoth';
+import { downloadEvidence } from '../../utils/downloadEvidence';
 
 const FILE_ICONS = { PDF: '📄', XLSX: '📊', DOCX: '📝', CSV: '📋', URL: '🔗' };
 
@@ -156,16 +157,7 @@ export default function DocumentsAuditorPage() {
     }
   };
 
-  const handleDownload = async (doc) => {
-    if (doc.file_type === 'URL') {
-      const res = await api.evidences.download(doc.id);
-      window.open(res.data.redirect_url, '_blank');
-    } else {
-      const a = document.createElement('a');
-      a.href = `${MEDIA_BASE}${doc.file_url}`;
-      a.download = doc.title; a.target = '_blank'; a.click();
-    }
-  };
+  const handleDownload = (doc) => downloadEvidence(doc).catch(() => {});
 
   return (
     <div style={{ animation: 'slideIn 0.3s ease' }}>

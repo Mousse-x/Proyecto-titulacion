@@ -298,13 +298,12 @@ def run_dpe_scraper(university_id, year, month, user_id):
                 stats["errors"] += 1
                 continue
             
-            # Determinar extensión y tipo
-            ext = Path(file_name).suffix.lower() or ".csv"
-            ext_map = {
-                ".pdf": "PDF", ".xlsx": "XLSX", ".xls": "XLSX",
-                ".docx": "DOCX", ".doc": "DOCX", ".csv": "CSV",
-            }
-            file_type = ext_map.get(ext, "CSV")
+            # Los literales LOTAIP del portal DPE se publican siempre en CSV
+            # (conjunto de datos, metadatos y diccionario). El nombre que
+            # envía el portal a veces no trae extensión ("Numeral 4. diccionario")
+            # y Path.suffix devolvía ". diccionario", así que se fija .csv.
+            ext = ".csv"
+            file_type = "CSV"
             
             # Nombre seguro para disco
             safe_desc = _safe_filename(file_desc)

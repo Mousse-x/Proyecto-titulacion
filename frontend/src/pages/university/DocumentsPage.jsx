@@ -6,6 +6,7 @@ import ErrorNotice from '../../components/common/ErrorNotice';
 import EditDocumentModal from '../../components/documents/EditDocumentModal';
 import { useConfirm, useToast } from '../../context/FeedbackContext';
 import { describeError } from '../../utils/errors';
+import { downloadEvidence } from '../../utils/downloadEvidence';
 import UniversityLogo from '../../components/common/UniversityLogo';
 import * as XLSX from 'xlsx';
 import mammoth from 'mammoth';
@@ -461,17 +462,7 @@ export default function DocumentsPage() {
   // ── Descarga ────────────────────────────────────────────────
   const handleDownload = async (doc) => {
     try {
-      if (doc.file_type === 'URL') {
-        // Obtener redirect_url del backend
-        const res = await api.evidences.download(doc.id);
-        window.open(res.data.redirect_url, '_blank');
-        return;
-      }
-      // Archivo en disco — link directo a media
-      const url = `${MEDIA_BASE}${doc.file_url}`;
-      const a = document.createElement('a');
-      a.href = url; a.download = doc.title; a.target = '_blank';
-      a.click();
+      await downloadEvidence(doc);
     } catch (err) { toast.apiError(err, 'No se pudo descargar el documento.', () => handleDownload(doc)); }
   };
 
