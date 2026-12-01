@@ -171,20 +171,28 @@ def extract_document(response, deadline=None, sample_large=False):
                     from openpyxl import load_workbook
                     workbook = load_workbook(io.BytesIO(body), read_only=True, data_only=True)
                     sheet_count = len(workbook.sheetnames)
-                    parts, cells = [], 0
+                    # Un libro con una hoja por registro (p. ej. una matriz de
+                    # seguimiento con una hoja por informe) debe leerse entero:
+                    # el índice de hojas va primero y cada hoja recibe su cuota,
+                    # para que la primera no consuma todo el presupuesto.
+                    limit = settings.LOTAIP_MAX_DOCUMENT_CHARS
+                    quota = max(1500, limit // max(1, sheet_count))
+                    cell_quota = max(2000, 50000 // max(1, sheet_count))
+                    parts = ['Hojas del libro: ' + '; '.join(workbook.sheetnames)]
                     for sheet in workbook.worksheets:
-                        parts.append(sheet.title)
+                        sheet_parts, cells = [f'Hoja «{sheet.title}»'], 0
                         for row in sheet.iter_rows(values_only=True):
                             values = [str(value) for value in row if value not in (None, '')]
                             if values:
-                                parts.append(' | '.join(values))
+                                sheet_parts.append(' | '.join(values))
                             cells += len(row)
-                            if cells >= 50000 or sum(map(len, parts)) >= settings.LOTAIP_MAX_DOCUMENT_CHARS:
+                            if cells >= cell_quota or sum(map(len, sheet_parts)) >= quota:
                                 break
-                        if cells >= 50000 or sum(map(len, parts)) >= settings.LOTAIP_MAX_DOCUMENT_CHARS:
+                        parts.append('\n'.join(sheet_parts)[:quota])
+                        if sum(map(len, parts)) >= limit:
                             break
                     workbook.close()
-                    result.update(text='\n'.join(parts), method='openpyxl', pages=sheet_count)
+                    result.update(text='\n\n'.join(parts), method='openpyxl', pages=sheet_count)
                 elif 'word/document.xml' in names:
                     from docx import Document
                     document = Document(io.BytesIO(body))

@@ -8,6 +8,7 @@ import re
 import socket
 import ssl
 import time
+import zlib
 from http.cookies import SimpleCookie
 from pathlib import Path
 from datetime import date, datetime, timedelta
@@ -206,8 +207,17 @@ def fetch_public(url):
             body = response.read(max_bytes + 1)
             if len(body) > max_bytes:
                 raise ValueError(f"Recurso superior al límite de {max_bytes // (1024 * 1024)} MB")
+            content_type = response.getheader("Content-Type", "")
+            encoding = (response.getheader("Content-Encoding", "") or "").lower()
+            # Aunque se pide «identity», algunos servidores (y las copias de Wayback,
+            # que guardan la respuesta original) entregan el HTML comprimido.
+            if body[:2] == b"\x1f\x8b" and ("gzip" in encoding or not re.search(r"gzip|octet-stream", content_type, re.I)):
+                inflater = zlib.decompressobj(16 + zlib.MAX_WBITS)
+                body = inflater.decompress(body, max_bytes + 1)
+                if len(body) > max_bytes or inflater.unconsumed_tail:
+                    raise ValueError(f"Recurso superior al límite de {max_bytes // (1024 * 1024)} MB")
             return {"url": url, "status": response.status, "body": body,
-                    "content_type": response.getheader("Content-Type", ""), "error": None}
+                    "content_type": content_type, "error": None}
         except (OSError, ValueError, http.client.HTTPException) as exc:
             return {"url": url, "status": None, "body": b"", "error": str(exc)}
         finally:
@@ -217,7 +227,9 @@ def fetch_public(url):
 
 
 def parse_date(value):
-    value = str(value or "").strip()
+    # Un punto final («2026-01-31.») es puntuación de quien llenó la celda,
+    # no parte de la fecha: un revisor humano la lee igual.
+    value = str(value or "").strip().rstrip(".").strip()
     for fmt in ("%d/%m/%Y", "%Y/%m/%d", "%Y-%m-%d", "%d-%m-%Y"):
         try:
             return datetime.strptime(value, fmt).date()

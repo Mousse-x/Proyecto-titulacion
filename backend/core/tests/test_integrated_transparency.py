@@ -247,6 +247,8 @@ class IntegratedTransparencyTests(TestCase):
         self.assertEqual(ongoing['start_date'], '2026-01-01')
         self.assertEqual(ongoing['cutoff_date'], '2026-10-25')
         self.assertEqual(ongoing['label'], '2026')
+        # Un informe del año anterior sigue vigente: la IA no debe descartarlo por no cubrir 2026.
+        self.assertIn('anterior a start_date sigue acreditando', ongoing['publication_rule'])
         closed = _annual_period_context(self.period.id, today=date(2027, 3, 1))
         self.assertEqual(closed['cutoff_date'], '2026-12-31')
 
@@ -560,6 +562,31 @@ class IntegratedTransparencyTests(TestCase):
             _archive_date({'cutoff_date': '2025-12-31'}, today=date(2026, 10, 25)), date(2025, 12, 31),
         )
 
+    @patch('core.services.integrated_transparency._provider_extract_text', return_value=('', '', ''))
+    @patch('core.services.integrated_transparency.fetch_public')
+    def test_blocked_official_page_without_extractor_uses_latest_archive(self, fetch, _extract):
+        """Portal que bloquea (403) y extractor sin créditos: se lee la copia archivada, no el fragmento."""
+        archive_url = 'https://web.archive.org/web/20261028000000id_/https://example.edu.ec/historia'
+
+        def respond(url):
+            if url.startswith('https://web.archive.org/cdx/'):
+                return {'status': 200, 'error': None, 'content_type': 'application/json', 'body': json.dumps([
+                    ['timestamp', 'original'], ['20261028000000', 'https://example.edu.ec/historia'],
+                ]).encode('utf-8')}
+            if url == archive_url:
+                return {'status': 200, 'error': None, 'content_type': 'text/html', 'body': (
+                    '<html><h2>Historia</h2><p>' + 'La universidad se fundó en 1869 por decreto. ' * 10 + '</p></html>'
+                ).encode('utf-8')}
+            return {'status': 403, 'error': None, 'content_type': 'text/html', 'body': b'Forbidden'}
+
+        fetch.side_effect = respond
+        rows = [{'url': 'https://example.edu.ec/historia', 'title': 'Historia',
+                 'snippet': 'La universidad se fundó en 1869 por decreto de la Convención Nacional del Ecuador, '
+                            'como centro de enseñanza técnica y científica del país.'}]
+        documents, _ = _load_documents(rows, self.university, snapshot_date=date(2026, 12, 1))
+        self.assertEqual(documents[0]['retrieval_mode'], 'wayback')
+        self.assertIn('se fundó en 1869', documents[0]['full_text'])
+
     @patch('core.services.integrated_transparency.fetch_public')
     def test_closed_year_reads_the_archived_official_page(self, fetch):
         archive_url = 'https://web.archive.org/web/20251017035705id_/https://example.edu.ec/nosotros/'
@@ -611,9 +638,54 @@ class IntegratedTransparencyTests(TestCase):
             results=[{'url': 'https://example.edu.ec/nosotros', 'title': 'Nosotros'}],
             expires_at=timezone.now() + timedelta(days=1),
         )
-        with patch('core.services.integrated_transparency.search_providers.provider_available', return_value=False):
+        with patch('core.services.integrated_transparency.search_providers.provider_available', return_value=False), \
+                patch('core.services.integrated_transparency._own_site_map', return_value=[]):
             rows = _site_map_rows(self.university, self.period.id)
         self.assertEqual([row['url'] for row in rows], ['https://example.edu.ec/nosotros'])
+
+    def test_small_site_map_is_completed_with_own_crawl(self):
+        """Firecrawl a veces devuelve unas pocas URL; el sitemap y el menú propios completan el mapa."""
+        IntegratedSearchCache.objects.create(
+            university=self.university, period=self.period, month=0, scope=SITE_MAP_SCOPE,
+            query='firecrawl-map:https://example.edu.ec',
+            results=[{'url': 'https://example.edu.ec/oferta', 'title': 'Oferta'}],
+            expires_at=timezone.now() + timedelta(days=1),
+        )
+        own = [{'url': 'https://example.edu.ec/historia', 'title': 'Historia', 'snippet': '', 'search_engine': 'site-crawl'}]
+        with patch('core.services.integrated_transparency._own_site_map', return_value=own) as crawl:
+            rows = _site_map_rows(self.university, self.period.id)
+            again = _site_map_rows(self.university, self.period.id)
+        self.assertEqual([row['url'] for row in rows],
+                         ['https://example.edu.ec/historia', 'https://example.edu.ec/oferta'])
+        self.assertEqual(rows, again)
+        crawl.assert_called_once()
+
+    def test_without_registered_portal_no_domain_is_official(self):
+        from core.services.integrated_transparency import _same_university_domain, _source_classification
+        self.assertFalse(_same_university_domain('https://www.uson.mx/transparencia', ''))
+        self.assertEqual(_source_classification('https://www.uson.mx/x', '')[0], 'externa')
+        self.assertTrue(_same_university_domain('https://hcu.espe.edu.ec/x', 'https://www.espe.edu.ec/'))
+
+    def test_own_site_map_reads_sitemap_and_archived_menu(self):
+        from core.services.integrated_transparency import _own_site_map
+        menu = ('<a href="/historia">Historia</a>' + ''.join(f'<a href="/p{i}">P</a>' for i in range(12))
+                + '<a href="https://otro.com/x">Fuera</a>').encode()
+
+        def respond(url):
+            if url.endswith('/sitemap.xml'):
+                return {'status': 200, 'body': b'<urlset><url><loc>https://example.edu.ec/mision</loc></url></urlset>'}
+            if url == 'https://example.edu.ec/':
+                return {'status': 403, 'body': b'blocked'}
+            if url.startswith('https://web.archive.org/web/'):
+                return {'status': 200, 'body': menu}
+            return {'status': 404, 'body': b''}
+        with patch('core.services.integrated_transparency.fetch_public', side_effect=respond), \
+                patch('core.services.integrated_transparency._wayback_snapshot',
+                      return_value=(date(2026, 10, 1), 'https://web.archive.org/web/1id_/https://example.edu.ec/')):
+            rows = _own_site_map('https://example.edu.ec/')
+        urls = [row['url'] for row in rows]
+        self.assertEqual(urls[:2], ['https://example.edu.ec/mision', 'https://example.edu.ec/historia'])
+        self.assertNotIn('https://otro.com/x', urls)
 
     def test_laws_and_theses_are_not_institutional_evidence_unless_expected(self):
         law = {
@@ -648,6 +720,28 @@ class IntegratedTransparencyTests(TestCase):
         self.assertEqual([row['url'] for row in rows], [
             'https://example.edu.ec/wp-content/uploads/2026/05/diagramacion_RC_2025.pdf',
             'https://example.edu.ec/wp-content/uploads/2025/12/Informe-rendicion_cuentas_2024.pdf',
+        ])
+
+    def test_site_section_excerpt_skips_whitespace_and_menu(self):
+        """La página de misión trae primero el menú y miles de espacios; el recorte empieza en la sección."""
+        from core.services.integrated_transparency import _section_excerpt
+        indicator = IntegratedIndicator.objects.get(code='IND-02')
+        text = (' \n\t ' * 3000) + 'Oferta académica Grado Posgrado Historia Misión y Visión Autoridades ' * 20 + (
+            '[SECCIÓN: Misión] Formar profesionales integrales con proyección internacional. '
+            '[SECCIÓN: Visión] Ser una institución reconocida.')
+        excerpt = _section_excerpt(text, indicator, 400)
+        self.assertTrue(excerpt.startswith('[SECCIÓN: Misión] Formar profesionales'))
+        self.assertIn('Ser una institución reconocida', excerpt)
+
+    def test_preliminary_report_is_used_when_no_final_is_newer(self):
+        links = _page_links(
+            '[Redacción del informe preliminar de Rendición de Cuentas](https://example.edu.ec/wp-content/uploads/2025/06/informe-preliminar.pdf)'
+            '[Informe final](https://example.edu.ec/wp-content/uploads/2024/05/informe-final-2023.pdf)'
+        )
+        rows = _accountability_report_candidates(links, date(2025, 12, 31))
+        self.assertEqual([row['url'] for row in rows], [
+            'https://example.edu.ec/wp-content/uploads/2025/06/informe-preliminar.pdf',
+            'https://example.edu.ec/wp-content/uploads/2024/05/informe-final-2023.pdf',
         ])
 
     def test_anchor_report_keeps_a_slot_among_the_documents(self):

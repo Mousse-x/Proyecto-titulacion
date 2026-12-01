@@ -199,7 +199,7 @@ EVALUATION_ELEMENTS = {
 SEARCH_DOCUMENT_HINTS = {
     "CI-01": ['"misión y visión" "reseña histórica"', '"síntesis histórica" identidad institucional'],
     "CI-03": ['autoridades "hoja de vida" contacto', 'rector vicerrector perfil correo'],
-    "CI-04": ['"resoluciones y actas" "consejo"', '"índice de resoluciones y actas" órganos colegiados reglamento'],
+    "CI-04": ['"resoluciones y actas" "consejo"', 'estatuto composición atribuciones órganos colegiados reglamento'],
     "CI-05": ['repositorio resoluciones acuerdos', '"resoluciones" "actas" repositorio documental'],
     "CI-06": ['"empresa pública" fundación entidades vinculadas', 'entidades dependientes participadas organizaciones vinculadas'],
     "CI-09": ['"código de ética" "comité de ética"', '"código de conducta" integridad responsable'],
@@ -240,7 +240,7 @@ SEARCH_DOCUMENT_HINTS = {
 SITE_PATH_HINTS = {
     "CI-01": ["nosotros", "quienes somos", "mision", "vision", "historia", "identidad institucional"],
     "CI-03": ["autoridades", "rectorado", "vicerrectorado"],
-    "CI-04": ["consejo politecnico", "consejo universitario", "organos colegiados", "resoluciones"],
+    "CI-04": ["consejo politecnico", "consejo universitario", "organos colegiados", "resoluciones", "estatuto"],
     "CI-05": ["resoluciones", "repositorio documental", "secretaria general"],
     "CI-06": ["empresa publica", "fundacion", "entidades vinculadas"],
     "CI-09": ["codigo de etica", "comite de etica", "integridad"],
@@ -278,10 +278,38 @@ SITE_PATH_HINTS = {
 # Precisiones para el modelo en criterios que se prestan a confusión. Solo
 # explicitan lo que ya dice el enunciado o sus elementos; no anticipan resultados.
 EVALUATION_NOTES = {
+    "CI-03": (
+        "El contacto debe ser propio de cada autoridad (correo, teléfono o extensión de su despacho); un correo, "
+        "teléfono o dirección general de la universidad no acredita ese elemento."
+    ),
+    "CI-04": (
+        "La composición y las competencias pueden acreditarse con el estatuto o el reglamento orgánico publicado; "
+        "los reglamentos, con la normativa vigente publicada (no se exige el texto íntegro de cada uno), y las "
+        "actas o acuerdos, con las resoluciones del órgano publicadas y fechadas."
+    ),
     "CI-09": "Un comité de ética o de integridad creado por el propio código cuenta como unidad responsable.",
     "CI-11": (
         "Cada elemento (responsabilidad social, sostenibilidad, igualdad) requiere un plan, informe o sección "
-        "que trate ese tema; el nombre de una unidad o el encabezado de un formulario no lo acredita."
+        "dedicada a ese tema (con título propio y contenido sobre él); una mención aislada dentro de otro informe "
+        "general (rendición de cuentas, plan estratégico), el nombre de una unidad o el encabezado de un "
+        "formulario no lo acreditan."
+    ),
+    "CI-13": (
+        "Una plantilla o distributivo que permite conocer el personal por categorías acredita ese elemento aunque "
+        "no esté desagregado por género; sin género el criterio es PARCIAL, no SIN_EVIDENCIA."
+    ),
+    "CI-15": (
+        "Los resultados son las listas, actas o resoluciones con los ganadores o puntajes de cada proceso; la "
+        "descripción de las fases del concurso, un cronograma o un resumen numérico no acreditan resultados."
+    ),
+    "CI-23": (
+        "La periodicidad se acredita con varios cortes publicados (mensual, trimestral o semestral) o con informes "
+        "del período que detallen la ejecución y las reformas; si ambos elementos están publicados para el período, "
+        "no exijas pruebas adicionales de periodicidad ni un nivel de detalle que el enunciado no pide."
+    ),
+    "CI-30": (
+        "Se requiere el inventario o un resumen de los bienes y el patrimonio; describir la gestión o los "
+        "procedimientos de inventario (constataciones, bajas, normativa) no acredita su publicación."
     ),
     "CI-33": (
         "La medición debe referirse a la docencia o a los servicios universitarios; una encuesta sobre un "

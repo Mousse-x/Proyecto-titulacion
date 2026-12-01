@@ -7,7 +7,7 @@ import threading
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from html.parser import HTMLParser
-from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, unquote, urlencode, urljoin, urlsplit, urlunsplit
 
 from django.conf import settings
 from core.services.comparison_engine import (
@@ -17,6 +17,7 @@ from core.services.comparison_engine import (
     normalize_text,
 )
 from .document_text import extract_document
+from .rules import CONTENT_POLICY_VERSION
 from .freellm import analyze_correspondence, analyze_correspondence_batch
 
 
@@ -182,12 +183,22 @@ def extract_repository_page_json(response):
     }
 
 
-def repository_document_urls(response, limit=3):
+def _record_file_score(url, record):
+    """Palabras del registro (nombres, códigos) presentes en el nombre del archivo."""
+    name = field_key(unquote(urlsplit(url).path.rsplit('/', 1)[-1]))
+    words = {word for value in (record or {}).values()
+             for word in field_key(value).split() if len(word) >= 4 or any(c.isdigit() for c in word)}
+    return sum(1 for word in words if f' {word} ' in f' {name} ')
+
+
+def repository_document_urls(response, limit=3, record=None):
     """Encuentra descargas documentales anunciadas por fichas DSpace/EPrints.
 
     Sólo sigue candidatos HTTP(S) del mismo host que la ficha. Esto cubre los
     metadatos ``citation_pdf_url`` y las rutas DSpace ``bitstream``/``content``
     sin convertir cada enlace HTML de una página en una descarga automática.
+    Si la ficha agrupa varios archivos (p. ej. un viático por persona), se
+    prefieren los que nombran a la fila evaluada.
     """
     if not is_html_response(response):
         return []
@@ -232,6 +243,8 @@ def repository_document_urls(response, limit=3):
         )):
             priority = 1 if ('bitstream' in marker or 'application/pdf' in marker) else 2
             add(href, priority)
+    if record and len(candidates) > 1:
+        candidates = [(priority - 10 * _record_file_score(url, record), url) for priority, url in candidates]
     return [url for _, url in sorted(candidates, key=lambda item: item[0])[:max(0, limit)]]
 
 
@@ -247,6 +260,59 @@ def _sharepoint_download_url(url):
     query = dict(parse_qsl(parsed.query, keep_blank_values=True))
     query['download'] = '1'
     return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode(query), ''))
+
+
+def onedrive_viewer_file_name(response):
+    """Nombre del archivo que abre el visor público de OneDrive/SharePoint.
+
+    El visor redirige a ``…/onedrive.aspx?id=/personal/…/Documento.pdf``. Cuando
+    el archivo no puede descargarse (p. ej. supera el límite de tamaño), ese
+    nombre es la evidencia de qué documento enlaza; la interfaz del visor no lo es.
+    """
+    try:
+        parsed = urlsplit(response.get('url', ''))
+    except ValueError:
+        return None
+    host = (parsed.hostname or '').lower()
+    if not (host.endswith('.sharepoint.com') or host == 'onedrive.live.com'):
+        return None
+    path = dict(parse_qsl(parsed.query, keep_blank_values=True)).get('id', '')
+    name = path.rstrip('/').rsplit('/', 1)[-1].strip()
+    return name if re.search(r'\.\w{2,5}$', name) else None
+
+
+_DASHBOARD_HOSTS = ('app.powerbi.com', 'public.tableau.com', 'lookerstudio.google.com',
+                    'datastudio.google.com', 'app.powerbigov.us')
+
+
+def embedded_dashboard(response):
+    """Host del tablero interactivo incrustado en la página, si lo hay.
+
+    Un tablero (Power BI, Tableau, Looker Studio) se dibuja con JavaScript: ni
+    la descarga ni la copia de Wayback contienen sus datos, así que su ausencia
+    en el HTML no prueba que la página carezca de la información.
+    """
+    if not is_html_response(response):
+        return None
+    html = (response.get('body') or b'')[:600000].decode('utf-8', errors='replace')
+    for src in re.findall(r"""(?i)<iframe[^>]+src=["']([^"']+)""", html):
+        host = (urlsplit(src).hostname or '').lower()
+        if any(host == known or host.endswith('.' + known) for known in _DASHBOARD_HOSTS):
+            return host
+    return None
+
+
+def duplicated_status_link(target):
+    """Un campo «enlace al estado» que repite el enlace del documento de la misma fila."""
+    if 'estado' not in field_key(target.get('field', '')).split():
+        return None
+    value = str(target.get('value') or '').strip()
+    for label, other in (target.get('record') or {}).items():
+        if (label not in {target.get('field'), target.get('label')}
+                and 'estado' not in field_key(label).split()
+                and is_url(str(other or '')) and str(other).strip() == value):
+            return label
+    return None
 
 
 def _microsoft_authentication_response(response):
@@ -631,8 +697,31 @@ def check_package_links(files, schema, context, fetch, analyze=None, previous=()
 
     report('Verificando enlaces', f'Se encontraron {len(targets)} campos o registros para comprobar.', 48)
     extracted_cache, analysis_cache = {}, {}
+    fetch_cache, extraction_cache = {}, {}
+    raw_fetch = fetch
+
+    def fetch(url):
+        # Varias filas suelen enlazar el mismo documento: una respuesta 200 se
+        # descarga una sola vez por paquete. Los fallos no se memorizan para
+        # que el reintento espaciado sí vuelva a consultar.
+        if url in fetch_cache:
+            return fetch_cache[url]
+        response = raw_fetch(url)
+        if response.get('status') == 200 and not response.get('error'):
+            fetch_cache[url] = response
+        return response
+
+    def extract_once(response):
+        key = hashlib.sha256(response.get('body', b'') or b'').hexdigest()
+        if key not in extraction_cache:
+            extraction_cache[key] = extract_document(response, deadline=deadline, sample_large=True)
+        return extraction_cache[key]
     stats = {'batch_requests': 0, 'unique_jobs': {}}
-    completed = {r.get('record_hash'): r for r in previous if r.get('status') in {'SI', 'NO'} and r.get('record_hash')}
+    # Se reutilizan las revisiones humanas y las automáticas de la política
+    # vigente; una decisión automática con criterios anteriores se recalcula.
+    completed = {r.get('record_hash'): r for r in previous
+                 if r.get('status') in {'SI', 'NO'} and r.get('record_hash')
+                 and (r.get('manual_review') or r.get('content_policy') == CONTENT_POLICY_VERSION)}
     deadline = time.monotonic() + settings.LOTAIP_PACKAGE_TIMEOUT
     retry_delay = max(0.0, float(getattr(settings, 'LOTAIP_LINK_RETRY_DELAY_SECONDS', 3)))
 
@@ -682,6 +771,7 @@ def check_package_links(files, schema, context, fetch, analyze=None, previous=()
             item['_order'] = order
             signature = hashlib.sha256(json.dumps({'context': context, 'target': target, 'dictionary': dictionary}, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
             item['record_hash'] = signature
+            item['content_policy'] = CONTENT_POLICY_VERSION
             value = target['value']
             marker = absence_marker(value)
             if signature in completed and not marker:
@@ -717,13 +807,19 @@ def check_package_links(files, schema, context, fetch, analyze=None, previous=()
                     finish('NO', 'El campo exige una URL HTTP(S), un correo electrónico válido o NO APLICA.')
                 else:
                     finish('NO', 'El campo exige URL HTTP(S) o NO APLICA; un nombre de archivo, correo, ND o campo vacío no es un enlace.')
+            elif duplicated_status_link(target):
+                finish('NO', f"El enlace al estado repite el de «{duplicated_status_link(target)}» en la misma fila: "
+                       'muestra el documento, no el detalle de su estado actual o ejecución.')
             elif time.monotonic() >= deadline:
                 finish('PENDIENTE', 'Tiempo de ejecución agotado; pendiente de reintento.', retryable=True)
             else:
                 report('Descargando verificables',
                        f'Comprobando acceso y contenido del enlace {order + 1} de {len(targets)}.',
                        50 + int(18 * min(1, (order + 1) / max(1, len(targets)))))
-                if value not in extracted_cache:
+                # La ficha de un repositorio con varios archivos se resuelve al
+                # archivo de esta fila, así que la caché depende del registro.
+                cache_key = (value, json.dumps(target.get('record') or {}, sort_keys=True, ensure_ascii=False))
+                if cache_key not in extracted_cache:
                     fetched = {'page_json': None, 'sercop_detail_url': None, 'repository_page_url': None,
                                'repository_document_url': None, 'archived': None,
                                'archive_unavailable': False, 'sharepoint_blocked': False}
@@ -748,7 +844,15 @@ def check_package_links(files, schema, context, fetch, analyze=None, previous=()
                                 and not is_direct_pdf_response(response)):
                             page_json = fetched['page_json'] = extract_repository_page_json(response)
                             fetched['repository_page_url'] = response.get('url', value)
-                            for document_url in repository_document_urls(response):
+                            viewer_file = onedrive_viewer_file_name(response)
+                            if viewer_file:
+                                # El texto del visor es sólo la interfaz de OneDrive;
+                                # la evidencia es el nombre del archivo compartido.
+                                page_json.update(tipo_fuente='visor_onedrive', titulo=[viewer_file],
+                                                 archivo=viewer_file, encabezados=[], texto_visible='',
+                                                 metadatos={}, nota='El archivo no pudo descargarse '
+                                                 'automáticamente; el visor público identifica el documento por su nombre.')
+                            for document_url in repository_document_urls(response, record=target.get('record')):
                                 document_response = fetch(document_url)
                                 if (document_response.get('status') == 200
                                         and not document_response.get('error')
@@ -757,7 +861,7 @@ def check_package_links(files, schema, context, fetch, analyze=None, previous=()
                                     fetched['repository_document_url'] = response.get('url', document_url)
                                     break
                             if fetched['repository_document_url']:
-                                extracted = extract_document(response, deadline=deadline, sample_large=True)
+                                extracted = extract_once(response)
                             else:
                                 serialized = json.dumps(page_json, ensure_ascii=False, sort_keys=True)
                                 extracted = {
@@ -770,11 +874,11 @@ def check_package_links(files, schema, context, fetch, analyze=None, previous=()
                                     'sampled_pages': [],
                                 }
                         else:
-                            extracted = extract_document(response, deadline=deadline, sample_large=True) if response.get('status') == 200 and not response.get('error') and not fetched['sharepoint_blocked'] else {}
+                            extracted = extract_once(response) if response.get('status') == 200 and not response.get('error') and not fetched['sharepoint_blocked'] else {}
                     except Exception as exc:
                         response, extracted = {'status': None, 'error': type(exc).__name__}, {}
-                    extracted_cache[value] = (response, extracted, fetched)
-                response, extracted, fetched = extracted_cache[value]
+                    extracted_cache[cache_key] = (response, extracted, fetched)
+                response, extracted, fetched = extracted_cache[cache_key]
                 page_json = fetched['page_json']
                 item.update(url=value, final_url=response.get('url', value), http_status=response.get('status'),
                             sha256=extracted.get('sha256'), extraction_method=extracted.get('method'), pages=extracted.get('pages'),
@@ -814,6 +918,10 @@ def check_package_links(files, schema, context, fetch, analyze=None, previous=()
                     finish('PENDIENTE', 'No se pudo recuperar texto para comprobar el documento. Requiere reintento; no demuestra que el PDF sea ilegible.', retryable=True)
                 elif time.monotonic() >= deadline:
                     finish('PENDIENTE', 'Extracción completada; análisis pendiente por límite de tiempo.', retryable=True)
+                elif page_json and not fetched['repository_document_url'] and embedded_dashboard(response):
+                    finish('PENDIENTE', f'La página publica un tablero interactivo incrustado ({embedded_dashboard(response)}) '
+                           'que se dibuja con JavaScript; su contenido no llega al verificador automático ni a la copia archivada. '
+                           'Requiere revisión en un navegador.')
                 else:
                     official = verify_official_portal_link(
                         value, target.get('record', {}), response, fetch,
@@ -840,7 +948,7 @@ def check_package_links(files, schema, context, fetch, analyze=None, previous=()
                                             'paginas': extracted.get('pages'),
                                             'registro': record_context}
                         analysis_key = hashlib.sha256(json.dumps({
-                            'policy': 'semantic-content-v8-official-portals',
+                            'policy': 'semantic-content-v11-row-correspondence',
                             'model': getattr(settings, 'FREELLMAPI_MODEL', 'auto'),
                             'sha256': extracted.get('sha256'),
                             'context': analysis_context,

@@ -115,6 +115,15 @@ def _run_axe(page):
     )
 
 
+def _goto(page, url, timeout):
+    """Abre la página; si la carga completa falla (p. ej. el archivo tarda), reintenta sin esperar recursos."""
+    from playwright.sync_api import Error as PlaywrightError
+    try:
+        return page.goto(url, wait_until='load', timeout=timeout)
+    except PlaywrightError:
+        return page.goto(url, wait_until='domcontentloaded', timeout=timeout)
+
+
 def _measure_accessibility(urls, archive_lookup, snapshot_date, archive_only=False):
     """Ejecuta axe en cada página.
 
@@ -136,7 +145,7 @@ def _measure_accessibility(urls, archive_lookup, snapshot_date, archive_only=Fal
                 try:
                     status = 0
                     if not archive_only:
-                        response = page.goto(url, wait_until='load', timeout=timeout)
+                        response = _goto(page, url, timeout)
                         status = response.status if response else 0
                     if archive_only or status != 200 or _is_challenge(status, page.title(), page.content()):
                         snapshot = archive_lookup(url, snapshot_date)
@@ -146,7 +155,7 @@ def _measure_accessibility(urls, archive_lookup, snapshot_date, archive_only=Fal
                         captured, archived_url = snapshot
                         # if_ sirve la copia con sus estilos reescritos al archivo y sin la barra del archivo.
                         source = archived_url.replace('id_/', 'if_/', 1)
-                        response = page.goto(source, wait_until='load', timeout=timeout)
+                        response = _goto(page, source, timeout)
                         status = response.status if response else 0
                         if status != 200 or _is_challenge(status, page.title(), page.content()):
                             skipped.append({'url': url, 'reason': f'copia archivada no legible (HTTP {status})'})
@@ -192,8 +201,11 @@ def _accessibility_outcome(measured, skipped):
     total = len(passed) + len(failed)
     rate = len(passed) / total if total else 0
     critical = [row for row in failed.values() if row['impact'] == 'critical']
-    metadata.update({'pass_rate': round(rate, 4), 'critical_rules': len(critical)})
-    if rate >= .95 and not critical:
+    # Una falla grave (imágenes sin texto alternativo, enlaces sin nombre) incumple un
+    # criterio de nivel A: el portal no «cumple el conjunto» aunque el porcentaje sea alto.
+    serious = [row for row in failed.values() if row['impact'] == 'serious']
+    metadata.update({'pass_rate': round(rate, 4), 'critical_rules': len(critical), 'serious_rules': len(serious)})
+    if rate >= .95 and not critical and not serious:
         status, score = 'CUMPLE', 1
     elif rate >= .70:
         status, score = 'PARCIAL', .5
@@ -330,23 +342,46 @@ def evaluate_interoperability(university, period_id):
         passing += not failed
     rate = passing / len(results)
     months = sorted({month for _, month in results})
+
+    # Igual que en los criterios evaluados con IA, se califica cada elemento del
+    # criterio por separado: CUMPLE si se acreditan todos, PARCIAL si al menos uno.
+    def share(predicate):
+        return sum(bool(predicate(key, checks)) for key, checks in results.items()) / len(results)
+
+    multi_month = [numeral for numeral, headers in headers_by_numeral.items()
+                   if len({month for n, month in results if n == numeral}) > 1]
+    elements = {
+        'identificadores consistentes': bool(multi_month) and (
+            sum(stable[numeral] for numeral in multi_month) / len(multi_month) >= .9
+            and share(lambda key, checks: checks.get('dictionary_matches_columns', False)) >= .9
+        ),
+        'metadatos o diccionarios': share(
+            lambda key, checks: 'dictionary_matches_columns' in checks and 'open_license' in checks) >= .9,
+        'condiciones de interoperabilidad': share(
+            lambda key, checks: checks['utf8'] and checks['standard_formats']
+            and checks.get('open_license', False)) >= .9,
+    }
+    covered = [name for name, ok in elements.items() if ok]
+    missing = [name for name, ok in elements.items() if not ok]
     metadata.update({
         'packages': len(results), 'packages_passing': passing, 'pass_rate': round(rate, 4),
         'months': months, 'failures': {name: rows[:20] for name, rows in failures.items()},
         'checks': {f'{numeral} ({month:02d})': checks for (numeral, month), checks in results.items()},
+        'covered_elements': covered, 'missing_elements': missing,
     })
-    if rate >= .9:
+    if not missing:
         status, score = 'CUMPLE', 1
-    elif rate >= .5:
+    elif covered:
         status, score = 'PARCIAL', .5
     else:
         status, score = 'NO_CUMPLE', 0
     summary = '; '.join(f'{name}: {len(rows)} paquete(s)' for name, rows in failures.items()) or 'sin fallas'
     excerpt = f'{passing} de {len(results)} paquetes LOTAIP cumplen todas las condiciones de interoperabilidad. Fallas: {summary}.'
     justification = (
-        f'{excerpt} Se miden solo condiciones que complementan la LOTAIP (identificadores y columnas '
-        'consistentes, diccionario que coincide con los datos, formatos estándar y licencia abierta); '
-        'publicar en CSV con metadatos y diccionario ya se califica en el componente nacional.'
+        f'{excerpt} Elementos acreditados (90 % de los paquetes o más): {", ".join(covered) or "ninguno"}; '
+        f'no acreditados: {", ".join(missing) or "ninguno"}. Se miden solo condiciones que complementan la LOTAIP '
+        '(identificadores y columnas consistentes, diccionario que coincide con los datos, formatos estándar, '
+        'UTF-8 y licencia abierta); publicar en CSV con metadatos y diccionario ya se califica en el componente nacional.'
         + ('' if len(months) > 1 else ' La estabilidad entre meses no se pudo comprobar porque solo hay un mes descargado.')
     )
     first = next(iter(packages.values()))

@@ -1416,6 +1416,12 @@ class ScoreAndPeriodTests(SimpleTestCase):
         self.assertEqual(parse_date('2026-09-16T02:00:00Z'),date(2026,9,15))
         self.assertEqual(parse_date('2026/1/31'), date(2026,1,31))
 
+    def test_metadata_date_with_trailing_period_is_read(self):
+        # EPN numerales 6, 11 y 13 (2026): «Fecha Actualización De La Información;2026-01-31.»
+        self.assertEqual(parse_date('2026-01-31.'), date(2026,1,31))
+        self.assertEqual(parse_date(' 31/01/2026. '), date(2026,1,31))
+        self.assertIsNone(parse_date('.'))
+
     def test_metadata_matches_data_month_and_rp_next_month(self):
         with TemporaryDirectory() as folder, override_settings(MEDIA_ROOT=folder):
             payload={'Metadatos':'campo,valor\nFECHA ACTUALIZACIÓN DE LA INFORMACIÓN,31/08/2026\n',
@@ -1502,3 +1508,95 @@ class LinkReviewQueueTests(SimpleTestCase):
                                     previous=_manual_link_decisions(reviewed)['criterios'][0]['evidencias'])
         self.assertEqual(again[0], 'SI')
         self.assertTrue(again[2][0]['manual_review'])
+
+
+class VerifiableReadingFixesTests(SimpleTestCase):
+    """Errores de lectura hallados al contrastar EPN 2026 con una revisión manual."""
+
+    def test_workbook_reads_every_sheet_not_only_the_first(self):
+        # Matriz de seguimiento: una hoja por informe; la primera era enorme.
+        from openpyxl import Workbook
+        book = Workbook()
+        book.active.title = 'DNA2-0046-2022'
+        for _ in range(4000):
+            book.active.append(['No. Informe: DNA2-0046-2022', 'recomendación larga ' * 5])
+        book.create_sheet('DNA2-0003-2025').append(['No. Informe: DNA2-0003-2025'])
+        buffer = io.BytesIO(); book.save(buffer)
+        with override_settings(LOTAIP_MAX_DOCUMENT_CHARS=20000):
+            result = extract_document({'body': buffer.getvalue(), 'content_type': 'application/octet-stream'})
+        self.assertIn('Hojas del libro: DNA2-0046-2022; DNA2-0003-2025', result['text'])
+        self.assertIn('No. Informe: DNA2-0003-2025', result['text'])
+
+    def test_onedrive_viewer_exposes_file_name(self):
+        from core.lotaip_engine.verificables import onedrive_viewer_file_name
+        response = {'url': 'https://x-my.sharepoint.com/personal/a/_layouts/15/onedrive.aspx?id=%2Fpersonal%2Fa%2FDocuments'
+                           '%2FNormativo%20de%20Proyectos.pdf&parent=%2Fpersonal%2Fa'}
+        self.assertEqual(onedrive_viewer_file_name(response), 'Normativo de Proyectos.pdf')
+        self.assertIsNone(onedrive_viewer_file_name({'url': 'https://example.org/a.pdf'}))
+
+    def test_repository_item_prefers_the_file_of_the_row(self):
+        from core.lotaip_engine.verificables import repository_document_urls
+        html = ('<html><body><a href="/bitstream/1/1/Viatico%20Albuja%20Dina.pdf">a</a>'
+                '<a href="/bitstream/1/2/Viatico%20Davalos%20Patricio%20-Archidona.pdf">b</a></body></html>').encode()
+        response = {'url': 'https://atenea.example/handle/1', 'body': html, 'content_type': 'text/html'}
+        first = repository_document_urls(response, record={'Nombres': 'Davalos Guaman Patricio'})[0]
+        self.assertTrue(first.endswith('Davalos%20Patricio%20-Archidona.pdf'))
+        self.assertTrue(repository_document_urls(response)[0].endswith('Albuja%20Dina.pdf'))
+
+    def test_embedded_dashboard_is_detected(self):
+        from core.lotaip_engine.verificables import embedded_dashboard
+        page = {'body': b'<html><iframe title="x" src="https://app.powerbi.com/view?r=abc"></iframe></html>',
+                'content_type': 'text/html'}
+        self.assertEqual(embedded_dashboard(page), 'app.powerbi.com')
+        self.assertIsNone(embedded_dashboard({'body': b'<html><p>Datos</p></html>', 'content_type': 'text/html'}))
+
+    def test_dashboard_page_is_not_graded_as_missing_content(self):
+        schema = {'url_fields': ['Enlace'], 'metadata_url_fields': [], 'aliases': {}}
+        files = {'Conjunto de datos': {'rows': [['Tema', 'Enlace'], ['Matriculados', 'https://u.example/cifras']]}}
+        page = {'status': 200, 'url': 'https://u.example/cifras', 'content_type': 'text/html',
+                'body': b'<html><title>Cifras</title><iframe src="https://app.powerbi.com/view?r=1"></iframe></html>'}
+        analyze = MagicMock(return_value={'corresponde': False, 'observacion': 'solo menu'})
+        status, _, details = check_package_links(files, schema, {'numeral': '20'}, lambda url: page, analyze=analyze)
+        analyze.assert_not_called()
+        self.assertEqual(details[0]['status'], 'SIN EVALUACIÓN')
+        self.assertTrue(details[0]['unverifiable'])
+        self.assertIn('tablero interactivo', details[0]['reason'])
+
+    def test_status_link_repeating_the_plan_link_fails(self):
+        schema = {'url_fields': ['Enlace al Plan o Programa', 'Enlace al estado'], 'metadata_url_fields': [], 'aliases': {}}
+        files = {'Conjunto de datos': {'rows': [['Nombre', 'Enlace al Plan o Programa', 'Enlace al estado'],
+                                                ['PEDI', 'https://u.example/pedi', 'https://u.example/pedi']]}}
+        analyze = MagicMock(return_value={'corresponde': True, 'observacion': 'ok'})
+        page = {'status': 200, 'url': 'https://u.example/pedi', 'content_type': 'application/pdf', 'body': b''}
+        with patch('core.lotaip_engine.verificables.extract_document',
+                   return_value={'text': 'Plan estratégico PEDI', 'sha256': 'a', 'pages': 1, 'method': 'pymupdf'}):
+            status, _, details = check_package_links(files, schema, {'numeral': '10'}, lambda url: page, analyze=analyze)
+        by_field = {d['field']: d for d in details}
+        self.assertEqual(by_field['Enlace al Plan o Programa']['status'], 'SI')
+        self.assertEqual(by_field['Enlace al estado']['status'], 'NO')
+        self.assertEqual(status, 'NO')
+
+    def test_prompts_judge_row_correspondence_not_topic_relevance(self):
+        import inspect
+        from core.lotaip_engine import freellm
+        for function in (freellm.analyze_correspondence, freellm.analyze_correspondence_batch):
+            source = inspect.getsource(function)
+            self.assertIn('no juzgues si la información que la institución eligió publicar es pertinente', source)
+            self.assertIn('el acta de la misma reunión del registro', source)
+            self.assertIn('no es motivo de rechazo', source)
+            self.assertIn('una carta de aval unilateral no es un convenio', source)
+
+    def test_policy_change_recomputes_automatic_but_keeps_human_decisions(self):
+        schema = {'url_fields': ['Enlace'], 'metadata_url_fields': [], 'aliases': {}}
+        files = {'Conjunto de datos': {'rows': [['Tema', 'Enlace'], ['Acta', 'https://u.example/a.pdf']]}}
+        page = {'status': 200, 'url': 'https://u.example/a.pdf', 'content_type': 'application/pdf', 'body': b''}
+        analyze = MagicMock(return_value={'corresponde': True, 'observacion': 'ok'})
+        with patch('core.lotaip_engine.verificables.extract_document',
+                   return_value={'text': 'Acta de reunión', 'sha256': 'b', 'pages': 1, 'method': 'pymupdf'}):
+            first = check_package_links(files, schema, {'numeral': '17'}, lambda url: page, analyze=analyze)[2][0]
+            old_auto = {**first, 'status': 'NO', 'content_policy': 'anterior'}
+            self.assertEqual(check_package_links(files, schema, {'numeral': '17'}, lambda url: page,
+                                                 analyze=analyze, previous=[old_auto])[0], 'SI')
+            human = {**old_auto, 'manual_review': True}
+            self.assertEqual(check_package_links(files, schema, {'numeral': '17'}, lambda url: page,
+                                                 analyze=analyze, previous=[human])[0], 'NO')

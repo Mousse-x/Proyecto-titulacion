@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from .schemas import schema_summary
 
 ENGINE_VERSION = "LOTAIP-v5-OCR-IA"
-CONTENT_POLICY_VERSION = "document-content-only-v19-bot-challenge-entity-fullocr"
+CONTENT_POLICY_VERSION = "document-content-only-v22-row-correspondence"
 LEGAL_SOURCE = "Resolución 053-DPE-CGAJ-2024, Registro Oficial 633, 30-08-2024"
 LEGAL_URL = "https://www.registroficial.gob.ec/registro-oficial-no-633/"
 

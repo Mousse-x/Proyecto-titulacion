@@ -42,6 +42,14 @@ class AccessibilityTests(SimpleTestCase):
         result = d._accessibility_outcome([_page(passes, [_violation('button-name', 'critical')])], [])
         self.assertEqual(result['status'], 'PARCIAL')
 
+    def test_serious_violation_prevents_full_compliance(self):
+        """30 de 31 reglas (97 %) con un enlace sin nombre: falla un criterio de nivel A."""
+        passes = [f'rule-{n}' for n in range(30)]
+        result = d._accessibility_outcome([_page(passes, [_violation('link-name', 'serious')])], [])
+        self.assertEqual(result['status'], 'PARCIAL')
+        minor = d._accessibility_outcome([_page(passes, [_violation('region', 'moderate')])], [])
+        self.assertEqual(minor['status'], 'CUMPLE')
+
     def test_rule_failing_on_any_page_counts_as_failed(self):
         result = d._accessibility_outcome([
             _page(['a', 'b'], []), _page(['a'], [_violation('b')]),
@@ -112,12 +120,29 @@ class InteroperabilityTests(SimpleTestCase):
         }
         with patch.object(d, '_lotaip_packages', return_value=packages):
             result = d.evaluate_interoperability(SimpleNamespace(), 1)
+        # Columnas cambiadas y sin metadatos (ni licencia): ningún elemento se acredita.
         self.assertEqual(result['status'], 'NO_CUMPLE')
+        self.assertEqual(result['metadata']['covered_elements'], [])
         self.assertEqual(result['metadata']['months'], [1, 2])
         self.assertEqual(
             result['metadata']['failures']['columnas estables entre meses'], ['LOTAIP-8 (01)', 'LOTAIP-8 (02)'],
         )
         self.assertNotIn('solo hay un mes', result['justification'])
+
+    def test_metadata_and_dictionaries_without_stable_columns_is_partial(self):
+        """Cada elemento del criterio se califica por separado, como en los criterios con IA."""
+        def package(month, column):
+            return {
+                'dataset': self._file(f'c{month}.csv', f'{column}\n10\n', 'cp1252'),
+                'dictionary': self._file(f'd{month}.csv', f'Nombre del campo;Descripción\n{column};x\n'),
+                'metadata': self._file(f'm{month}.csv', 'Licencia;Todos los derechos reservados\n'),
+            }
+        packages = {('LOTAIP-8', 1): package(1, 'Monto'), ('LOTAIP-8', 2): package(2, 'Valor')}
+        with patch.object(d, '_lotaip_packages', return_value=packages):
+            result = d.evaluate_interoperability(SimpleNamespace(), 1)
+        self.assertEqual(result['status'], 'PARCIAL')
+        self.assertEqual(result['metadata']['covered_elements'], ['metadatos o diccionarios'])
+        self.assertIn('identificadores consistentes', result['metadata']['missing_elements'])
 
     def test_delimiter_is_read_from_the_header(self):
         checks, header = d._package_checks({
