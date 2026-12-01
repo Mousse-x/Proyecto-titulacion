@@ -359,7 +359,7 @@ export default function Login() {
                 </button>
               </div>
               <div className="login-home-footer">
-                Correo institucional de la Escuela Superior Politecnica de Chimborazo - DTIC
+                Escuela Superior Politécnica de Chimborazo - DTIC
               </div>
             </div>
           )}
@@ -472,12 +472,12 @@ export default function Login() {
 
                   <form className="login-form" onSubmit={handleLogin} autoComplete="on">
                     <div className="form-group">
-                      <label className="form-label" htmlFor="login-email">Correo institucional</label>
+                      <label className="form-label" htmlFor="login-email">Correo electrónico</label>
                       <input
                         id="login-email"
                         type="email"
                         className="form-input"
-                        placeholder="usuario@institucion.edu.ec"
+                        placeholder="usuario@correo.com"
                         value={form.email}
                         onChange={e => setForm(p => ({ ...p, email: e.target.value }))}
                         required
@@ -624,7 +624,7 @@ export default function Login() {
                       id="reg-email"
                       type="email"
                       className="form-input"
-                      placeholder="usuario@institucion.edu.ec"
+                      placeholder="usuario@correo.com"
                       value={regForm.email}
                       onChange={e => setRegForm(p => ({ ...p, email: e.target.value }))}
                       required
@@ -776,7 +776,7 @@ export default function Login() {
                         id="forgot-email"
                         type="email"
                         className="form-input"
-                        placeholder="usuario@institucion.edu.ec"
+                        placeholder="usuario@correo.com"
                         value={forgotEmail}
                         onChange={e => setForgotEmail(e.target.value)}
                         required
