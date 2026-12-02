@@ -3,6 +3,7 @@ import DonutChart from '../../components/charts/DonutChart';
 import { api } from '../../api/client';
 import ErrorNotice from '../../components/common/ErrorNotice';
 import { useConfirm, useToast } from '../../context/FeedbackContext';
+import { useUnsavedChanges } from '../../context/UnsavedChangesContext';
 
 const palette = ['#6366F1', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#06B6D4', '#84CC16', '#F97316'];
 const filters = [['ALL', 'Todos'], ['NACIONAL', 'Nacionales'], ['MIXTO', 'Mixtos'], ['INTERNACIONAL', 'Internacionales']];
@@ -98,6 +99,7 @@ export default function IntegratedWeightingsPage() {
     return errors;
   }, [dimensionTotal, draft.dimensions]);
   const dirty = JSON.stringify(draft.dimensions) !== JSON.stringify(saved.dimensions);
+  useUnsavedChanges(dirty, 'Hay ponderaciones editadas sin guardar. Si sales ahora se perderán los pesos modificados.');
 
   const discard = async () => {
     if (dirty) {

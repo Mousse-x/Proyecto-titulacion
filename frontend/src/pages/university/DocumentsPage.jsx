@@ -5,6 +5,8 @@ import { ArrowLeftIcon, DownloadIcon, EditIcon, EyeIcon, FolderIcon, TrashIcon }
 import ErrorNotice from '../../components/common/ErrorNotice';
 import EditDocumentModal from '../../components/documents/EditDocumentModal';
 import { useConfirm, useToast } from '../../context/FeedbackContext';
+import useUndoableDelete from '../../hooks/useUndoableDelete';
+import { useUnsavedChanges } from '../../context/UnsavedChangesContext';
 import { describeError } from '../../utils/errors';
 import { downloadEvidence } from '../../utils/downloadEvidence';
 import UniversityLogo from '../../components/common/UniversityLogo';
@@ -48,10 +50,10 @@ export default function DocumentsPage() {
   const [selectedFile, setSelectedFile] = useState(null);
   const [error, setError]         = useState('');
   const [selectedDocs, setSelectedDocs] = useState([]);
-  const [saving, setSaving]       = useState(false);
   const fileRef = useRef();
   const toast = useToast();
   const confirmAction = useConfirm();
+  const { scheduleDelete, isHidden } = useUndoableDelete();
   const [pageError, setPageError] = useState(null);
   const [editingDoc, setEditingDoc] = useState(null);
   const [replacingDoc, setReplacingDoc] = useState(null);
@@ -92,6 +94,7 @@ export default function DocumentsPage() {
 
   const normalizedSearch = searchTerm.trim().toLocaleLowerCase('es');
   const filtered = docs.filter((doc) => {
+    if (isHidden(doc.id)) return false;
     if (filterUniv && String(doc.university_id) !== filterUniv) return false;
     if (filterMonth && String(doc.month) !== filterMonth) return false;
     if (!normalizedSearch) return true;
@@ -254,28 +257,28 @@ export default function DocumentsPage() {
   };
   const handleBulkDelete = async () => {
     if (!selectedDocs.length) return;
-    const count = selectedDocs.length;
+    const ids = [...selectedDocs];
+    const count = ids.length;
     const ok = await confirmAction({
       title: 'Eliminar documentos',
       message: `¿Eliminar ${count} documento(s) seleccionado(s)? También se borrarán sus archivos y las evaluaciones asociadas.`,
       confirmLabel: `Eliminar ${count} documento(s)`,
       danger: true,
+      undoable: true,
     });
     if (!ok) return;
-    setSaving(true);
-    try {
-      await api.evidences.bulkDelete({
-        evidence_ids: selectedDocs,
-        _reviewer_id: user.id
-      });
-      toast.success({ title: 'Documentos eliminados', message: `Se eliminaron ${count} documento(s).` });
-      await loadDocs();
-      setSelectedDocs([]);
-    } catch (e) {
-      toast.apiError(e, 'No se pudieron eliminar los documentos seleccionados.');
-    } finally {
-      setSaving(false);
-    }
+    setSelectedDocs([]);
+    const body = { evidence_ids: ids, _reviewer_id: user.id };
+    scheduleDelete({
+      ids,
+      title: 'Documentos eliminados',
+      message: `Se eliminaron ${count} documento(s).`,
+      run: () => api.evidences.bulkDelete(body),
+      unloadRequest: { method: 'DELETE', path: '/evidences/bulk_delete/', body },
+      onDone: loadDocs,
+      errorMessage: 'No se pudieron eliminar los documentos seleccionados.',
+      restoredMessage: 'Los documentos siguen disponibles.',
+    });
   };
 
   const handleDelete = async (doc) => {
@@ -285,15 +288,20 @@ export default function DocumentsPage() {
       details: `${doc.university_name || ''} · ${doc.indicator_code || ''} · ${doc.year || ''}`,
       confirmLabel: 'Eliminar documento',
       danger: true,
+      undoable: true,
     });
     if (!ok) return;
-    try {
-      await api.evidences.remove(doc.id);
-      toast.success({ title: 'Documento eliminado', message: doc.title });
-      await loadDocs();
-    } catch (e) {
-      toast.apiError(e, 'No se pudo eliminar el documento.');
-    }
+    setSelectedDocs((prev) => prev.filter((id) => id !== doc.id));
+    scheduleDelete({
+      ids: [doc.id],
+      title: 'Documento eliminado',
+      message: doc.title,
+      run: () => api.evidences.remove(doc.id),
+      unloadRequest: { method: 'DELETE', path: `/evidences/${doc.id}/` },
+      onDone: loadDocs,
+      errorMessage: 'No se pudo eliminar el documento.',
+      restoredMessage: 'El documento sigue disponible.',
+    });
   };
 
   // ── Vista Previa Avanzada ──────────────────────────────────
@@ -363,10 +371,17 @@ export default function DocumentsPage() {
     setUploadModal(true);
   };
 
+  const uploadDirty = !!(selectedFile || (!replacingDoc && (form.title || form.indicator_id || form.month)));
+  useUnsavedChanges(
+    uploadModal && (uploading || uploadDirty),
+    uploading
+      ? 'Se está subiendo un archivo. Si sales ahora la carga se interrumpirá.'
+      : 'Los datos y el archivo seleccionados no se han subido todavía. Si sales ahora se perderán.',
+  );
+
   const closeUpload = async () => {
     if (uploading) return;
-    const dirty = selectedFile || (!replacingDoc && (form.title || form.indicator_id || form.month));
-    if (dirty) {
+    if (uploadDirty) {
       const ok = await confirmAction({
         title: 'Descartar carga',
         message: 'Los datos y el archivo seleccionados no se han subido todavía. Si cierras ahora se perderán.',
@@ -629,7 +644,7 @@ export default function DocumentsPage() {
                 <label htmlFor="select-all-docs" style={{ fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer' }}>Seleccionar todos ({itemsToRender.length})</label>
                 {selectedDocs.length > 0 && (
                   <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-                    <button className="btn btn-secondary btn-sm" onClick={handleBulkDelete} disabled={saving} style={{ color: 'var(--danger)', borderColor: 'var(--danger-subtle)' }}>
+                    <button className="btn btn-secondary btn-sm" onClick={handleBulkDelete} style={{ color: 'var(--danger)', borderColor: 'var(--danger-subtle)' }}>
                       <TrashIcon /> Eliminar ({selectedDocs.length})
                     </button>
                   </div>

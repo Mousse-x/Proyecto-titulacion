@@ -7,6 +7,7 @@ import { api } from '../../api/client';
 import { getUniversityLogo } from '../../data/universityLogos';
 import ErrorNotice from '../../components/common/ErrorNotice';
 import { useToast } from '../../context/FeedbackContext';
+import useUndoableDelete from '../../hooks/useUndoableDelete';
 
 const normalizeUniversityType = (value = 'Pública') => String(value)
   .replaceAll('PÃºblica', 'Pública')
@@ -47,6 +48,7 @@ export default function UniversitiesPage() {
   const [initialForm, setInitialForm] = useState(EMPTY);
   const [touched, setTouched] = useState(false);
   const toast = useToast();
+  const { scheduleDelete, isHidden } = useUndoableDelete();
 
   const fetchUnivs = useCallback(async () => {
     setLoading(true);
@@ -104,16 +106,20 @@ export default function UniversitiesPage() {
     }
   };
 
-  const handleDelete = async (id) => {
+  // Eliminación con «Deshacer» durante 10 segundos (H3.1).
+  const handleDelete = (id) => {
     const target = univs.find((u) => u.id === id);
-    try {
-      await api.universities.remove(id);
-      setConfirm({ open: false, id: null });
-      toast.success({ title: 'Universidad eliminada', message: `${target?.name || 'La universidad'} y sus datos asociados se eliminaron.` });
-      await fetchUnivs();
-    } catch (err) {
-      toast.apiError(err, 'No se pudo eliminar la universidad.');
-    }
+    const name = target?.name || 'La universidad';
+    scheduleDelete({
+      ids: [id],
+      title: 'Universidad eliminada',
+      message: `${name} y sus datos asociados se eliminarán.`,
+      run: () => api.universities.remove(id),
+      unloadRequest: { method: 'DELETE', path: `/universities/${id}/` },
+      onDone: fetchUnivs,
+      errorMessage: 'No se pudo eliminar la universidad.',
+      restoredMessage: `${name} y sus datos siguen disponibles.`,
+    });
   };
 
   const columns = [
@@ -177,7 +183,7 @@ export default function UniversitiesPage() {
             <div style={{ fontSize: '0.875rem' }}>Agrega la primera institución con el botón «+ Agregar universidad».</div>
           </div>
         ) : (
-          <DataTable columns={columns} data={univs} searchKeys={['name', 'full_name', 'city', 'province']} searchPlaceholder="Buscar por siglas, nombre, ciudad o provincia" emptyMessage="No hay universidades registradas" />
+          <DataTable columns={columns} data={univs.filter((u) => !isHidden(u.id))} searchKeys={['name', 'full_name', 'city', 'province']} searchPlaceholder="Buscar por siglas, nombre, ciudad o provincia" emptyMessage="No hay universidades registradas" />
         )}
       </div>
 
@@ -325,7 +331,7 @@ export default function UniversitiesPage() {
         isOpen={confirm.open} onClose={() => setConfirm({ open: false, id: null })}
         onConfirm={() => handleDelete(confirm.id)}
         title="Eliminar universidad" confirmLabel="Eliminar universidad"
-        message={`¿Eliminar ${univs.find((u) => u.id === confirm.id)?.full_name || 'esta universidad'}? También se eliminarán todos sus documentos, evaluaciones y archivos asociados. Si solo quieres ocultarla, edítala y desmarca «Universidad activa».`} danger
+        message={`¿Eliminar ${univs.find((u) => u.id === confirm.id)?.full_name || 'esta universidad'}? También se eliminarán todos sus documentos, evaluaciones y archivos asociados. Si solo quieres ocultarla, edítala y desmarca «Universidad activa».`} danger undoable
       />
     </div>
   );

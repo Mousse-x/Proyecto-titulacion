@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useId } from 'react';
 import { useConfirm } from '../../context/FeedbackContext';
+import { useUnsavedChanges } from '../../context/UnsavedChangesContext';
 
 /*
  * Ventana modal uniforme (H4.2).
  *  - Se cierra con Esc, con la «✕» o haciendo clic fuera.
- *  - `dirty`: si el formulario tiene cambios sin guardar, pide confirmación antes de cerrarse (H3.1, H3.3).
+ *  - `dirty`: si el formulario tiene cambios sin guardar, pide confirmación antes de cerrarse (H3.1, H3.3)
+ *    y también al cambiar de pantalla o cerrar la pestaña (H5.3).
  *  - `busy`: mientras se guarda no se puede cerrar accidentalmente.
  */
 export default function Modal({ isOpen, onClose, title, children, footer, size = '', dirty = false, busy = false }) {
   const confirm = useConfirm();
   const titleId = useId();
+  useUnsavedChanges(isOpen && dirty, 'Hay cambios sin guardar en el formulario abierto. Si sales ahora se perderán.');
 
   const requestClose = useCallback(async () => {
     if (busy) return;
@@ -57,7 +60,7 @@ export default function Modal({ isOpen, onClose, title, children, footer, size =
   );
 }
 
-export function ConfirmModal({ isOpen, onClose, onConfirm, title, message, danger, confirmLabel }) {
+export function ConfirmModal({ isOpen, onClose, onConfirm, title, message, danger, confirmLabel, undoable = false }) {
   return (
     <Modal
       isOpen={isOpen}
@@ -76,7 +79,13 @@ export function ConfirmModal({ isOpen, onClose, onConfirm, title, message, dange
       }
     >
       <p style={{ color: 'var(--text-muted)', lineHeight: 1.6 }}>{message}</p>
-      {danger && <p className="confirm-warning">Esta acción no se puede deshacer.</p>}
+      {danger && (
+        <p className="confirm-warning">
+          {undoable
+            ? 'Podrá deshacerla durante 10 segundos desde el aviso que aparecerá abajo.'
+            : 'Esta acción no se puede deshacer.'}
+        </p>
+      )}
     </Modal>
   );
 }

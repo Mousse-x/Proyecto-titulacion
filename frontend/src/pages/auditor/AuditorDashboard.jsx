@@ -61,11 +61,18 @@ export default function AuditorDashboard() {
         </div>
         <div className="auditor-ranking-card">
           <div className="auditor-ranking-search">
+            <svg className="auditor-ranking-search-icon" viewBox="0 0 24 24" width="20" height="20" fill="none"
+              stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20l-4-4" />
+            </svg>
             <input
+              type="search"
+              aria-label="Buscar una entidad"
               className="form-input"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Buscar una entidad ..."
+              placeholder="Buscar una universidad por nombre o siglas…"
             />
           </div>
 

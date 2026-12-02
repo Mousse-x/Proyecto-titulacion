@@ -6,6 +6,7 @@ import { api } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import ErrorNotice from '../../components/common/ErrorNotice';
 import { useConfirm, useToast } from '../../context/FeedbackContext';
+import useUndoableDelete from '../../hooks/useUndoableDelete';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -35,6 +36,7 @@ export default function UsersPage() {
   const [touched, setTouched]   = useState(false);
   const toast = useToast();
   const confirmAction = useConfirm();
+  const { scheduleDelete, isHidden } = useUndoableDelete();
 
   // ── Conteo de admins (role_id=1) para controlar el límite de 2 ──
   const adminCount = users.filter(u => u.role_id === 1).length;
@@ -113,16 +115,20 @@ export default function UsersPage() {
     }
   };
 
-  const handleDelete = async (id) => {
-    try {
-      const target = users.find((u) => u.id === id);
-      await api.users.remove(id);
-      setConfirm({ open: false, id: null });
-      toast.success({ title: 'Usuario eliminado', message: `${target?.full_name || 'El usuario'} ya no tiene acceso al sistema.` });
-      await fetchUsers();
-    } catch (err) {
-      toast.apiError(err, 'No se pudo eliminar el usuario.');
-    }
+  // Eliminación con «Deshacer» durante 10 segundos (H3.1).
+  const handleDelete = (id) => {
+    const target = users.find((u) => u.id === id);
+    const name = target?.full_name || 'El usuario';
+    scheduleDelete({
+      ids: [id],
+      title: 'Usuario eliminado',
+      message: `${name} ya no tiene acceso al sistema.`,
+      run: () => api.users.remove(id),
+      unloadRequest: { method: 'DELETE', path: `/users/${id}/` },
+      onDone: fetchUsers,
+      errorMessage: 'No se pudo eliminar el usuario.',
+      restoredMessage: `${name} conserva su cuenta.`,
+    });
   };
 
   const handleToggle = async (u) => {
@@ -287,7 +293,7 @@ export default function UsersPage() {
             <div style={{ fontSize: '0.875rem' }}>Crea el primer usuario con el botón «+ Nuevo usuario».</div>
           </div>
         ) : (
-          <DataTable columns={columns} data={users} searchKeys={['full_name', 'email', 'role_name']} searchPlaceholder="Buscar por nombre, correo o rol" emptyMessage="No hay usuarios registrados" />
+          <DataTable columns={columns} data={users.filter((u) => !isHidden(u.id))} searchKeys={['full_name', 'email', 'role_name']} searchPlaceholder="Buscar por nombre, correo o rol" emptyMessage="No hay usuarios registrados" />
         )}
       </div>
 
@@ -370,6 +376,7 @@ export default function UsersPage() {
         confirmLabel="Eliminar usuario"
         message={`¿Eliminar a ${users.find((u) => u.id === confirm.id)?.full_name || 'este usuario'}? Perderá el acceso al sistema. Si solo quieres impedir temporalmente su acceso, usa «Desactivar».`}
         danger
+        undoable
       />
     </div>
   );

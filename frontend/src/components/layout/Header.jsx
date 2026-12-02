@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useConfirm } from '../../context/FeedbackContext';
+import { useUnsavedChangesState } from '../../context/UnsavedChangesContext';
 import { api } from '../../api/client';
 import EvaluationIndicator from './EvaluationIndicator';
+import PreferencesModal from './PreferencesModal';
 import { DASHBOARD_BY_ROLE, NAV_BY_ROLE, PAGE_META, pageKey, sectionForPath } from './navConfig';
 
 /* Icono de usuario con un menú pequeño: nombre, rol y cerrar sesión. */
@@ -11,7 +13,9 @@ function UserMenu() {
   const { user, logout } = useAuth();
   const confirm = useConfirm();
   const navigate = useNavigate();
+  const { hasUnsaved, discardAll } = useUnsavedChangesState();
   const [open, setOpen] = useState(false);
+  const [prefsOpen, setPrefsOpen] = useState(false);
   const rootRef = useRef(null);
 
   useEffect(() => {
@@ -32,10 +36,14 @@ function UserMenu() {
     setOpen(false);
     const ok = await confirm({
       title: 'Cerrar sesión',
-      message: '¿Deseas cerrar tu sesión? Los datos ya guardados se conservan; los formularios abiertos sin guardar se perderán.',
-      confirmLabel: 'Cerrar sesión',
+      message: hasUnsaved
+        ? 'Tienes cambios sin guardar en esta pantalla. Si cierras la sesión ahora se perderán.'
+        : '¿Deseas cerrar tu sesión? Los datos ya guardados se conservan.',
+      confirmLabel: hasUnsaved ? 'Cerrar sesión sin guardar' : 'Cerrar sesión',
+      danger: hasUnsaved,
     });
     if (!ok) return;
+    discardAll();
     await api.auditEvent('LOGOUT', 'Cierre de sesión desde el menú de usuario');
     logout();
     navigate('/login');
@@ -59,6 +67,13 @@ function UserMenu() {
             <div className="topbar-user-role">{user?.role_name}</div>
             {user?.email && <div className="topbar-user-mail">{user.email}</div>}
           </div>
+          <button type="button" role="menuitem" className="topbar-user-item" onClick={() => { setOpen(false); setPrefsOpen(true); }}>
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2"
+              strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />
+            </svg>
+            Preferencias
+          </button>
           <button type="button" role="menuitem" className="topbar-user-logout" onClick={handleLogout}>
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2"
               strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -70,6 +85,7 @@ function UserMenu() {
           </button>
         </div>
       )}
+      <PreferencesModal isOpen={prefsOpen} onClose={() => setPrefsOpen(false)} />
     </div>
   );
 }

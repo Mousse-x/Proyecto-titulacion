@@ -31,6 +31,9 @@ function ToastViewport({ toasts, onClose }) {
             )}
           </div>
           <button type="button" className="toast-close" onClick={() => onClose(t.id)} aria-label="Cerrar aviso">✕</button>
+          {t.countdown && t.duration > 0 && (
+            <span className="toast-countdown" aria-hidden="true" style={{ animationDuration: `${t.duration}ms` }} />
+          )}
         </div>
       ))}
     </div>
@@ -55,6 +58,7 @@ function ConfirmDialog({ state, onAnswer }) {
     confirmLabel = 'Confirmar',
     cancelLabel = 'Cancelar',
     danger = false,
+    undoable = false,
   } = state;
 
   return (
@@ -70,7 +74,13 @@ function ConfirmDialog({ state, onAnswer }) {
         <div className="modal-body">
           <p id="confirm-message" style={{ color: 'var(--text-muted)', lineHeight: 1.6, margin: 0 }}>{message}</p>
           {details && <div className="confirm-details">{details}</div>}
-          {danger && <p className="confirm-warning">Esta acción no se puede deshacer.</p>}
+          {danger && (
+            <p className="confirm-warning">
+              {undoable
+                ? 'Podrá deshacerla durante 10 segundos desde el aviso que aparecerá abajo.'
+                : 'Esta acción no se puede deshacer.'}
+            </p>
+          )}
         </div>
         <div className="modal-footer">
           <button className="btn btn-secondary" onClick={() => onAnswer(false)}>{cancelLabel}</button>
@@ -98,8 +108,8 @@ export function FeedbackProvider({ children }) {
   const push = useCallback((type, payload) => {
     const data = typeof payload === 'string' ? { message: payload } : payload;
     const id = ++toastSeq;
-    setToasts((list) => [...list.slice(-3), { id, type, ...data }]);
     const duration = data.duration ?? (type === 'error' ? 9000 : 5000);
+    setToasts((list) => [...list.slice(-3), { id, type, ...data, duration }]);
     if (duration > 0) timers.current[id] = setTimeout(() => close(id), duration);
     return id;
   }, [close]);

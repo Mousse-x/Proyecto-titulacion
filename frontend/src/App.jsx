@@ -1,9 +1,14 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import {
+  createBrowserRouter, createRoutesFromElements, RouterProvider, Route, Navigate, Outlet,
+} from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { FeedbackProvider } from './context/FeedbackContext';
 import { EvaluationProvider } from './context/EvaluationContext';
+import { UnsavedChangesProvider } from './context/UnsavedChangesContext';
+import { PreferencesProvider } from './context/PreferencesContext';
 import ProtectedRoute from './routes/ProtectedRoute';
 import DashboardLayout from './layouts/DashboardLayout';
+import GlobalTooltip from './components/common/GlobalTooltip';
 
 // Auth
 import Login         from './pages/auth/Login';
@@ -25,7 +30,6 @@ import FeedbackPage       from './pages/admin/FeedbackPage';
 // University pages
 import UnivDashboard    from './pages/university/UnivDashboard';
 import DocumentsPage    from './pages/university/DocumentsPage';
-import ObservationsPage from './pages/university/ObservationsPage';
 
 // Auditor pages
 import AuditorDashboard      from './pages/auditor/AuditorDashboard';
@@ -42,13 +46,23 @@ function WithLayout({ children }) {
   return <DashboardLayout>{children}</DashboardLayout>;
 }
 
-export default function App() {
+/*
+ * Router de datos: permite bloquear la navegación cuando hay cambios sin guardar (H5.3).
+ * Los proveedores que usan el router (evaluación en curso, cambios sin guardar) viven
+ * dentro de RootLayout.
+ */
+function RootLayout() {
   return (
-    <AuthProvider>
-      <FeedbackProvider>
-      <BrowserRouter>
+    <UnsavedChangesProvider>
       <EvaluationProvider>
-        <Routes>
+        <Outlet />
+      </EvaluationProvider>
+    </UnsavedChangesProvider>
+  );
+}
+
+const router = createBrowserRouter(createRoutesFromElements(
+  <Route element={<RootLayout />}>
           {/* Public */}
           <Route path="/login"                 element={<Login />} />
           <Route path="/reset-password/:token" element={<ResetPassword />} />
@@ -76,7 +90,7 @@ export default function App() {
           <Route path="/university/reports"      element={<ProtectedRoute allowedRoles={[2,3]}><WithLayout><ReportsPage /></WithLayout></ProtectedRoute>} />
           <Route path="/university/documents"    element={<ProtectedRoute allowedRoles={[2,3]}><WithLayout><DocumentsPage /></WithLayout></ProtectedRoute>} />
           <Route path="/university/feedback"     element={<ProtectedRoute allowedRoles={[2,3]}><WithLayout><FeedbackPage defaultType="transparency" lockType /></WithLayout></ProtectedRoute>} />
-          <Route path="/university/observations" element={<ProtectedRoute allowedRoles={[2,3]}><WithLayout><ObservationsPage /></WithLayout></ProtectedRoute>} />
+          <Route path="/university/observations" element={<Navigate to="/university/validation" replace />} />
           <Route path="/university/validation"   element={<ProtectedRoute allowedRoles={[2,3]}><WithLayout><ValidationPage /></WithLayout></ProtectedRoute>} />
 
           {/* Auditor — role 4 */}
@@ -94,10 +108,18 @@ export default function App() {
 
           {/* Catch-all */}
           <Route path="*" element={<Navigate to="/login" replace />} />
-        </Routes>
-      </EvaluationProvider>
-      </BrowserRouter>
-      </FeedbackProvider>
+  </Route>
+));
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <PreferencesProvider>
+        <FeedbackProvider>
+          <RouterProvider router={router} />
+          <GlobalTooltip />
+        </FeedbackProvider>
+      </PreferencesProvider>
     </AuthProvider>
   );
 }

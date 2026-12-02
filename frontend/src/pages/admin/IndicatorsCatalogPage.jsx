@@ -3,23 +3,31 @@ import { useConfirm, useToast } from '../../context/FeedbackContext';
 import ErrorNotice from '../../components/common/ErrorNotice';
 import DataTable from '../../components/common/DataTable';
 import Modal, { ConfirmModal } from '../../components/common/Modal';
+import useUndoableDelete from '../../hooks/useUndoableDelete';
+import '../../components/evaluation/evaluation.css';
 import Badge from '../../components/common/Badge';
 import { api, MEDIA_BASE } from '../../api/client';
 
+/* Orden de las pestañas: indicadores del índice por dimensión y, al final, los documentos base LOTAIP. */
 const TYPES = {
-  LOTAIP: { label: 'LOTAIP', tab: 'Documentos base LOTAIP', desc: 'Exigidos por la ley', classification: 'NACIONAL' },
-  MIXTO: { label: 'Mixto', tab: 'Indicadores mixtos', desc: 'LOTAIP + requisito internacional', classification: 'MIXTO' },
-  COMPLEMENTARIO: { label: 'Complementario', tab: 'Indicadores complementarios', desc: 'Solo estándares internacionales', classification: 'INTERNACIONAL' },
+  NACIONAL: { label: 'Nacional', tab: 'Nacionales', desc: 'Exigidos por la LOTAIP', classification: 'NACIONAL', color: 'var(--primary)' },
+  MIXTO: { label: 'Mixto', tab: 'Mixtos', desc: 'LOTAIP + requisito internacional', classification: 'MIXTO', color: 'var(--warning)' },
+  COMPLEMENTARIO: { label: 'Complementario', tab: 'Complementarios', desc: 'Solo estándares internacionales', classification: 'INTERNACIONAL', color: 'var(--success)' },
+  LOTAIP: { label: 'LOTAIP', tab: 'Documentos LOTAIP', desc: 'Documentos base con su plantilla', classification: null, color: 'var(--text-subtle)' },
 };
 
 const TAB_HINT = {
-  LOTAIP: 'Documentos que exige la LOTAIP. Cada uno puede tener una plantilla base para validar la estructura de lo que suben las universidades.',
-  MIXTO: 'Indicadores que parten de la LOTAIP y se completan con un requisito internacional. Se agrupan por dimensión del índice.',
-  COMPLEMENTARIO: 'Indicadores internacionales que no exige la LOTAIP. Se agrupan por dimensión del índice.',
+  NACIONAL: 'Indicadores que exige la LOTAIP (art. 19) dentro del índice. Agrupados por dimensión. Son fijos por ley: no se crean ni eliminan aquí.',
+  LOTAIP: 'Documentos que exige la LOTAIP. Cada uno puede tener una plantilla base para validar lo que suben las universidades.',
+  MIXTO: 'Parten de la LOTAIP y se completan con un requisito internacional. Agrupados por dimensión.',
+  COMPLEMENTARIO: 'Estándares internacionales que no exige la LOTAIP. Agrupados por dimensión.',
 };
 
-const EMPTY = { type: 'LOTAIP', code: '', name: '', dimension_id: '', weight: 0, is_active: true };
-const typeFromClassification = (value) => value === 'MIXTO' ? 'MIXTO' : 'COMPLEMENTARIO';
+const EMPTY = { type: 'MIXTO', code: '', name: '', dimension_id: '', weight: 0, is_active: true };
+const typeFromClassification = (value) => {
+  if (value === 'NACIONAL') return 'NACIONAL';
+  return value === 'MIXTO' ? 'MIXTO' : 'COMPLEMENTARIO';
+};
 const templateHref = (url) => url?.startsWith('http') ? url : `${MEDIA_BASE}${url || ''}`;
 const codeStyle = { fontFamily: 'monospace', background: 'var(--bg-tertiary)', padding: '3px 8px', borderRadius: 5, fontSize: '0.8125rem', color: 'var(--primary)' };
 
@@ -28,7 +36,7 @@ export default function IndicatorsCatalogPage({ readOnly = false }) {
   const [dimensions, setDimensions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [tab, setTab] = useState('LOTAIP');
+  const [tab, setTab] = useState('NACIONAL');
   const [query, setQuery] = useState('');
   const [openDims, setOpenDims] = useState({});
   const [modal, setModal] = useState(false);
@@ -57,7 +65,6 @@ export default function IndicatorsCatalogPage({ readOnly = false }) {
       }));
       const integratedRows = modelDimensions.flatMap((dimension) =>
         (dimension.indicators || [])
-          .filter((indicator) => indicator.classification !== 'NACIONAL')
           .map((indicator) => ({
             ...indicator,
             backend_id: indicator.id,
@@ -81,13 +88,15 @@ export default function IndicatorsCatalogPage({ readOnly = false }) {
 
   const toast = useToast();
   const confirmAction = useConfirm();
+  const { scheduleDelete, isHidden } = useUndoableDelete();
+  const visibleIndicators = useMemo(() => indicators.filter((indicator) => !isHidden(indicator.id)), [indicators, isHidden]);
 
   const counts = useMemo(() => Object.keys(TYPES).reduce((result, type) => ({
     ...result,
-    [type]: indicators.filter((indicator) => indicator.type === type).length,
-  }), {}), [indicators]);
+    [type]: visibleIndicators.filter((indicator) => indicator.type === type).length,
+  }), {}), [visibleIndicators]);
 
-  const lotaipRows = useMemo(() => indicators.filter((indicator) => indicator.type === 'LOTAIP'), [indicators]);
+  const lotaipRows = useMemo(() => visibleIndicators.filter((indicator) => indicator.type === 'LOTAIP'), [visibleIndicators]);
   const withTemplate = lotaipRows.filter((indicator) => indicator.template_url).length;
 
   /* Mixtos y complementarios agrupados por dimensión, filtrados por el texto de búsqueda. */
@@ -96,11 +105,11 @@ export default function IndicatorsCatalogPage({ readOnly = false }) {
     const term = query.trim().toLowerCase();
     return dimensions.map((dimension) => ({
       dimension,
-      items: indicators.filter((indicator) => indicator.type === tab
+      items: visibleIndicators.filter((indicator) => indicator.type === tab
         && indicator.dimension_id === dimension.id
         && (!term || `${indicator.code} ${indicator.name}`.toLowerCase().includes(term))),
     })).filter((group) => group.items.length > 0);
-  }, [dimensions, indicators, query, tab]);
+  }, [dimensions, visibleIndicators, query, tab]);
 
   const changeTab = (next) => {
     setTab(next);
@@ -152,18 +161,26 @@ export default function IndicatorsCatalogPage({ readOnly = false }) {
     }
   };
 
-  const handleDelete = async () => {
+  // Eliminación con «Deshacer» durante 10 segundos (H3.1).
+  const handleDelete = () => {
     const indicator = confirm.indicator;
     if (!indicator) return;
-    try {
-      if (indicator.source === 'lotaip') await api.indicators.remove(indicator.backend_id);
-      else await api.transparencyModel.deleteIndicator(indicator.backend_id);
-      setConfirm({ open: false, indicator: null });
-      toast.success({ title: 'Indicador eliminado', message: indicator.code });
-      await fetchIndicators();
-    } catch (err) {
-      toast.apiError(err, 'No se pudo eliminar el indicador.');
-    }
+    const isLotaip = indicator.source === 'lotaip';
+    const path = isLotaip
+      ? `/indicators/${indicator.backend_id}/`
+      : `/transparency-model/indicators/${indicator.backend_id}/`;
+    scheduleDelete({
+      ids: [indicator.id],
+      title: 'Indicador eliminado',
+      message: indicator.code,
+      run: () => (isLotaip
+        ? api.indicators.remove(indicator.backend_id)
+        : api.transparencyModel.deleteIndicator(indicator.backend_id)),
+      unloadRequest: { method: 'DELETE', path },
+      onDone: fetchIndicators,
+      errorMessage: 'No se pudo eliminar el indicador.',
+      restoredMessage: `El indicador ${indicator.code} sigue disponible.`,
+    });
   };
 
   const handleTemplateUpload = async (event) => {
@@ -260,24 +277,22 @@ export default function IndicatorsCatalogPage({ readOnly = false }) {
       <div className="page-header">
         <div className="page-header-info">
           <h1>Indicadores de transparencia</h1>
-          <p>{loading ? 'Cargando...' : `${total} en total · ${counts.LOTAIP || 0} documentos LOTAIP · ${counts.MIXTO || 0} mixtos · ${counts.COMPLEMENTARIO || 0} complementarios`}</p>
+          <p>{loading ? 'Cargando...' : `${total} indicadores en total`}</p>
         </div>
         <div className="page-header-actions">
           <button className="btn btn-secondary" onClick={fetchIndicators} disabled={loading}>Actualizar</button>
-          {!readOnly && <button className="btn btn-primary" onClick={openCreate}>+ Nuevo {tab === 'LOTAIP' ? 'documento' : 'indicador'}</button>}
+          {!readOnly && tab !== 'NACIONAL' && <button className="btn btn-primary" onClick={openCreate}>+ Nuevo {tab === 'LOTAIP' ? 'documento' : 'indicador'}</button>}
         </div>
       </div>
 
-      <p className="ind-tabs-label">Elige qué tipo de indicador quieres ver</p>
-      <div className="ind-tabs" role="tablist" aria-label="Tipo de indicador">
+      {/* Mismas viñetas con contador que los filtros de la evaluación (H4.1). */}
+      <div className="eval-chips ind-chips" role="tablist" aria-label="Tipo de indicador">
         {Object.entries(TYPES).map(([key, config]) => (
-          <button key={key} type="button" role="tab" aria-selected={tab === key}
-            className={`ind-tab${tab === key ? ' active' : ''}`} onClick={() => changeTab(key)}>
-            <span className="ind-tab-text">
-              <span className="ind-tab-title">{config.tab}</span>
-              <span className="ind-tab-desc">{config.desc}</span>
-            </span>
-            <span className="ind-tab-count">{counts[key] || 0}</span>
+          <button key={key} type="button" role="tab" aria-selected={tab === key} title={config.desc}
+            className={`eval-chip${tab === key ? ' active' : ''}`} onClick={() => changeTab(key)}>
+            <span className="eval-chip-dot" style={{ background: config.color }} />
+            {config.tab}
+            <span className="eval-chip-count">{counts[key] || 0}</span>
           </button>
         ))}
       </div>
@@ -289,11 +304,9 @@ export default function IndicatorsCatalogPage({ readOnly = false }) {
         <div className="card"><ErrorNotice error={error} fallback="No se pudieron cargar los indicadores." onRetry={fetchIndicators} style={{ margin: 24 }} /></div>
       ) : tab === 'LOTAIP' ? (
         <div className="card">
-          <div className="ind-template-summary">
-            <strong>{withTemplate}</strong> de {lotaipRows.length} documentos tienen plantilla base
-            <div className="ind-progress" aria-hidden="true">
-              <span style={{ width: `${lotaipRows.length ? (withTemplate / lotaipRows.length) * 100 : 0}%` }} />
-            </div>
+          <div className={`ind-template-summary${withTemplate === lotaipRows.length ? ' complete' : ''}`}>
+            <span className="ind-template-dot" aria-hidden="true" />
+            <strong>{withTemplate}/{lotaipRows.length}</strong> con plantilla base
           </div>
           {lotaipRows.length === 0 ? (
             <div className="empty-state"><div className="empty-icon">📋</div><h4>No hay documentos LOTAIP</h4><p>Agrega el primero con «+ Nuevo documento».</p></div>
@@ -336,7 +349,7 @@ export default function IndicatorsCatalogPage({ readOnly = false }) {
                               {indicator.family_name && <div className="ind-row-meta">{indicator.family_code} · {indicator.family_name}</div>}
                             </div>
                             <Badge status={indicator.is_active ? 'Activo' : 'Inactivo'} />
-                            {!readOnly && <button className="btn btn-danger btn-sm" title={`Eliminar ${indicator.code}`}
+                            {!readOnly && indicator.type !== 'NACIONAL' && <button className="btn btn-danger btn-sm" title={`Eliminar ${indicator.code}`}
                               onClick={() => setConfirm({ open: true, indicator })}>Eliminar</button>}
                           </li>
                         ))}
@@ -352,7 +365,9 @@ export default function IndicatorsCatalogPage({ readOnly = false }) {
 
       <Modal
         isOpen={modal}
-        onClose={() => !saving && setModal(false)}
+        onClose={() => setModal(false)}
+        dirty={!!(form.code.trim() || form.name.trim())}
+        busy={saving}
         title={form.type === 'LOTAIP' ? 'Nuevo documento LOTAIP' : 'Nuevo indicador'}
         footer={<><button className="btn btn-secondary" onClick={() => setModal(false)} disabled={saving}>Cancelar</button><button className="btn btn-primary" onClick={handleSave} disabled={saving}>{saving ? 'Guardando...' : 'Guardar'}</button></>}
         size="lg"
@@ -361,7 +376,7 @@ export default function IndicatorsCatalogPage({ readOnly = false }) {
           <div className="form-group">
             <label className="form-label">Tipo *</label>
             <select className="form-input" value={form.type} onChange={(event) => setForm((current) => ({ ...current, type: event.target.value, weight: 0 }))}>
-              {Object.entries(TYPES).map(([value, config]) => <option key={value} value={value}>{config.tab}</option>)}
+              {Object.entries(TYPES).filter(([value]) => value !== 'NACIONAL').map(([value, config]) => <option key={value} value={value}>{config.tab}</option>)}
             </select>
           </div>
           <div className="form-group">
@@ -438,8 +453,9 @@ export default function IndicatorsCatalogPage({ readOnly = false }) {
         title="Eliminar indicador"
         message={confirm.indicator?.source === 'integrated'
           ? `¿Eliminar ${confirm.indicator?.code}? También se eliminarán sus resultados de evaluación asociados.`
-          : `¿Eliminar ${confirm.indicator?.code}? Esta acción no se puede deshacer.`}
+          : `¿Eliminar ${confirm.indicator?.code}?`}
         danger
+        undoable
       />
     </div>
   );

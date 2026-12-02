@@ -35,7 +35,6 @@ export const UNIV_NAV = [
   { section: 'Evidencias y evaluación' },
   { label: 'Documentos LOTAIP', icon: 'DO', to: '/university/documents' },
   { label: 'Evaluación de transparencia', icon: 'EV', to: '/university/validation' },
-  { label: 'Observaciones', icon: 'OB', to: '/university/observations' },
   { section: 'Sistema' },
   { label: 'Comentarios', icon: 'FB', to: '/university/feedback' },
   { label: 'Ayuda', icon: 'HE', to: '/ayuda' },
@@ -82,7 +81,6 @@ export const PAGE_META = {
   validation: { title: 'Evaluación de transparencia', sub: 'Evaluación nacional (LOTAIP) e internacional por separado' },
   index: { title: 'Índice de Transparencia', sub: 'Resultado integrado (ITI) y sus ocho dimensiones' },
   comparatives: { title: 'Análisis comparativo', sub: 'Comparar universidades' },
-  observations: { title: 'Observaciones', sub: 'Qué corregir según la evaluación' },
   ayuda: { title: 'Centro de ayuda', sub: 'Guía de uso, glosario del índice y solución de errores' },
 };
 

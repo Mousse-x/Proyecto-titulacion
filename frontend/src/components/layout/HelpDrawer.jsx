@@ -1,11 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { helpForPath, STATUS_HELP } from '../../help/helpContent';
+import { useAuth } from '../../context/AuthContext';
 
 /* Panel lateral de ayuda contextual de la pantalla actual (H10.1, H10.3). */
 export default function HelpDrawer({ open, onClose }) {
   const { pathname } = useLocation();
-  const help = helpForPath(pathname);
+  const { user } = useAuth();
+  const help = helpForPath(pathname, user?.role_id);
   const closeRef = useRef(null);
   const showStatuses = /validation|index|rankings|documents/.test(pathname);
 
