@@ -273,6 +273,9 @@ LOTAIP_MAX_DOCUMENT_CHARS = int(os.environ.get('LOTAIP_MAX_DOCUMENT_CHARS', '100
 # los paquetes pequeños terminan en cuanto concluye su comprobación.
 LOTAIP_PACKAGE_TIMEOUT = int(os.environ.get('LOTAIP_PACKAGE_TIMEOUT', '1800'))
 LOTAIP_RUN_STALE_SECONDS = int(os.environ.get('LOTAIP_RUN_STALE_SECONDS', '7200'))
+# True con un solo proceso de Gunicorn: permite cerrar al instante las ejecuciones
+# cuyo hilo murió (reinicio del servidor) para que no bloqueen nuevas evaluaciones.
+LOTAIP_SINGLE_PROCESS = os.environ.get('LOTAIP_SINGLE_PROCESS', 'True').lower() in ('1', 'true', 'yes')
 LOTAIP_MAX_DOWNLOAD_BYTES = int(os.environ.get('LOTAIP_MAX_DOWNLOAD_BYTES', str(32 * 1024 * 1024)))
 # Verificables: espera antes de repetir una descarga con corte, 429 o 5xx, y filas
 # que pueden sustituir a una fila de la muestra no verificable automáticamente.

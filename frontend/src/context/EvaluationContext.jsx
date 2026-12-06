@@ -146,6 +146,15 @@ export function EvaluationProvider({ children }) {
         });
         return;
       }
+      if (e.code === 'EVALUATION_BUSY') {
+        // Otra evaluación ocupa el sistema: no es un error de la universidad ni de la selección.
+        finish(meta, {
+          status: 'failed',
+          message: e.message,
+          hint: 'Para no sobrecargar el servidor, el sistema ejecuta una sola evaluación a la vez. Vuelve a intentarlo cuando termine la evaluación en curso.',
+        });
+        return;
+      }
       const technical = !e.status || e.status >= 500;
       finish(meta, {
         status: 'failed',

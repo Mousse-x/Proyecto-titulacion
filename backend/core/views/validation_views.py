@@ -18,7 +18,7 @@ from django.conf import settings
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.utils import timezone
-from django.db import close_old_connections, transaction
+from django.db import close_old_connections, connection, transaction
 from django.db.models import Q
 
 from ..models import (
@@ -57,6 +57,67 @@ def _log(user_id, action, description=None):
 
 def _university_access_error(user, univ_id):
     return None
+
+
+# ─── Una sola evaluación a la vez en todo el sistema ────────────────
+
+# Clave arbitraria del candado consultivo de PostgreSQL para crear ejecuciones.
+GLOBAL_EVALUATION_LOCK_KEY = 7_359_001
+# Margen para que el hilo recién creado arranque antes de considerarlo abandonado.
+ABANDONED_RUN_GRACE_SECONDS = 60
+
+
+def _acquire_global_evaluation_lock():
+    """Serializa la creación de ejecuciones hasta el fin de la transacción actual."""
+    if connection.vendor == 'postgresql':
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT pg_advisory_xact_lock(%s)', [GLOBAL_EVALUATION_LOCK_KEY])
+
+
+def _close_abandoned_runs():
+    """Cierra ejecuciones PROCESANDO que ya no avanzan, para que no bloqueen a nadie.
+
+    - Por antigüedad: superan LOTAIP_RUN_STALE_SECONDS.
+    - Por hilo inexistente: tras un reinicio del servidor el hilo muere pero la
+      fila sigue PROCESANDO. Solo es fiable con un único proceso (Gunicorn con
+      1 worker, como en el despliegue); con varios procesos, desactivar
+      LOTAIP_SINGLE_PROCESS.
+    """
+    now = timezone.now()
+    processing = LotaipEvaluationRun.objects.filter(status=LotaipEvaluationRun.Status.PROCESSING)
+    stale_seconds = max(300, getattr(settings, "LOTAIP_RUN_STALE_SECONDS", 7200))
+    stale_cutoff = now - timedelta(seconds=stale_seconds)
+    abandoned = set(processing.filter(
+        Q(started_at__lt=stale_cutoff) | Q(started_at__isnull=True, created_at__lt=stale_cutoff)
+    ).values_list('id', flat=True))
+    if getattr(settings, "LOTAIP_SINGLE_PROCESS", True):
+        alive = {thread.name for thread in threading.enumerate()}
+        grace_cutoff = now - timedelta(seconds=ABANDONED_RUN_GRACE_SECONDS)
+        for run_id in processing.filter(created_at__lt=grace_cutoff).values_list('id', flat=True):
+            if f"lotaip-run-{run_id}" not in alive:
+                abandoned.add(run_id)
+    if abandoned:
+        LotaipEvaluationRun.objects.filter(id__in=abandoned).update(
+            status=LotaipEvaluationRun.Status.ERROR,
+            error="Ejecución cerrada automáticamente por falta de actividad o finalización.",
+            completed_at=now,
+        )
+
+
+def _evaluation_busy_response(user, active):
+    """409 cuando otra evaluación (de cualquier usuario o universidad) está en curso."""
+    university = active.university.acronym or active.university.name
+    started = timezone.localtime(active.started_at or active.created_at)
+    own = active.created_by_id == user.id
+    who = "Usted ya tiene" if own else "Otro usuario tiene"
+    return JsonResponse({
+        "error": (f"{who} una evaluación en curso ({university}, iniciada a las "
+                  f"{started:%H:%M}). Solo se permite una evaluación a la vez en el sistema; "
+                  "espere a que termine e inténtelo de nuevo."),
+        "code": "EVALUATION_BUSY",
+        "busy_university": university,
+        "started_at": started.isoformat(),
+    }, status=409)
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -234,35 +295,24 @@ def validate_all_university(request, univ_id):
 
     run_month = month_int or EvaluationPeriod.objects.get(id=period_id).month or 1
     with transaction.atomic():
-        # Serializa la creación por universidad y evita resultados mezclados
-        # cuando se pulsa validar más de una vez.
-        University.objects.select_for_update().get(id=univ_id)
-        stale_seconds = max(300, getattr(settings, "LOTAIP_RUN_STALE_SECONDS", 7200))
-        stale_cutoff = timezone.now() - timedelta(seconds=stale_seconds)
-        LotaipEvaluationRun.objects.filter(
-            university_id=univ_id,
-            period_id=period_id,
-            month=run_month,
-            status=LotaipEvaluationRun.Status.PROCESSING,
-        ).filter(
-            Q(started_at__lt=stale_cutoff)
-            | Q(started_at__isnull=True, created_at__lt=stale_cutoff)
-        ).update(
-            status=LotaipEvaluationRun.Status.ERROR,
-            error="Ejecución cerrada automáticamente por falta de actividad o finalización.",
-            completed_at=timezone.now(),
-        )
+        # Una sola evaluación en todo el sistema: el candado global serializa
+        # la creación aunque dos administradores pulsen a la vez.
+        _acquire_global_evaluation_lock()
+        _close_abandoned_runs()
         active = LotaipEvaluationRun.objects.filter(
-            university_id=univ_id, period_id=period_id, month=run_month,
             status=LotaipEvaluationRun.Status.PROCESSING,
-        ).order_by('-created_at').first()
-        if active:
+        ).select_related('university', 'created_by').order_by('-created_at').first()
+        if active and (active.university_id, active.period_id, active.month) == (
+            int(univ_id), int(period_id), run_month,
+        ):
             return JsonResponse({
                 "error": "Ya existe una evaluación automática en proceso para esta universidad, período y mes.",
                 "run_id": active.id,
                 "started_at": active.started_at.isoformat() if active.started_at else None,
                 "can_cancel": True,
             }, status=409)
+        if active:
+            return _evaluation_busy_response(user, active)
         run = LotaipEvaluationRun.objects.create(
             university_id=univ_id, period_id=period_id, month=run_month,
             status=LotaipEvaluationRun.Status.PROCESSING, engine_version=ENGINE_VERSION,

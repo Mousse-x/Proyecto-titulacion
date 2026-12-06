@@ -28,6 +28,7 @@ const validationRequestError = (error) => {
   requestError.runId = data.run_id || null;
   requestError.startedAt = data.started_at || null;
   requestError.canCancel = Boolean(data.can_cancel);
+  requestError.code = data.code || null;
   return requestError;
 };
 
