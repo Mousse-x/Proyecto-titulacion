@@ -14,6 +14,7 @@ from ..middleware import generate_jwt, require_auth
 from ..sanitizers import sanitize_text, validate_name, validate_email_format, validate_password
 from ..otp_mailer import enqueue_otp_email
 from ..email_templates import send_email
+from ..evaluator_accounts import skips_two_factor
 from .common import _log, _log_error
 
 
@@ -218,8 +219,8 @@ def login_user(request):
         except Exception:
             pass
 
-        # ── Omitir 2FA para correos de prueba ──
-        if email_raw in ["admin@gmail.com", "adminuni@gmail.com"]:
+        # ── Omitir 2FA para cuentas de prueba y de evaluadores ──
+        if skips_two_factor(email_raw):
             import uuid
             user.session_id = uuid.uuid4()
             user.otp_code = None

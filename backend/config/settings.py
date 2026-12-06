@@ -276,6 +276,15 @@ LOTAIP_RUN_STALE_SECONDS = int(os.environ.get('LOTAIP_RUN_STALE_SECONDS', '7200'
 # True con un solo proceso de Gunicorn: permite cerrar al instante las ejecuciones
 # cuyo hilo murió (reinicio del servidor) para que no bloqueen nuevas evaluaciones.
 LOTAIP_SINGLE_PROCESS = os.environ.get('LOTAIP_SINGLE_PROCESS', 'True').lower() in ('1', 'true', 'yes')
+
+# Cuentas que inician sesión sin código 2FA (correos separados por comas).
+TWO_FACTOR_EXEMPT_EMAILS = {
+    e.strip().lower()
+    for e in os.environ.get('TWO_FACTOR_EXEMPT_EMAILS', 'admin@gmail.com,adminuni@gmail.com').split(',')
+    if e.strip()
+}
+# Cuentas de los evaluadores de usabilidad (exp1..exp5) sin 2FA; poner False al terminar.
+EVALUATOR_ACCOUNTS_SKIP_2FA = os.environ.get('EVALUATOR_ACCOUNTS_SKIP_2FA', 'True').lower() in ('1', 'true', 'yes')
 LOTAIP_MAX_DOWNLOAD_BYTES = int(os.environ.get('LOTAIP_MAX_DOWNLOAD_BYTES', str(32 * 1024 * 1024)))
 # Verificables: espera antes de repetir una descarga con corte, 429 o 5xx, y filas
 # que pueden sustituir a una fila de la muestra no verificable automáticamente.

@@ -18,3 +18,6 @@ qa_render*/
 
 # Paquete de despliegue local (dump de BD, evidencias y .env del servidor)
 despliegue/
+
+# Credenciales generadas para los evaluadores de usabilidad
+evaluadores_credenciales*.txt
