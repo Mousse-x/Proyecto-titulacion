@@ -82,3 +82,9 @@ class EvaluatorAccountsTests(TestCase):
     def test_other_accounts_still_require_2fa(self):
         response = self._login('nadie@sistransp.app', 'x')
         self.assertEqual(response.status_code, 400)  # no existe: no hay atajo
+
+    def test_easy_passwords(self):
+        call_command('crear_evaluadores', universidad='EVAL-U', salida=str(self.out),
+                     claves_faciles=True, stdout=StringIO())
+        self.assertEqual(self._login(evaluator_email(4, 'admin'), 'Exp4.admin').status_code, 200)
+        self.assertEqual(self._login(evaluator_email(4, 'auditor'), 'Exp4.auditor').status_code, 200)
