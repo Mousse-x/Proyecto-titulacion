@@ -83,8 +83,8 @@ class EvaluatorAccountsTests(TestCase):
         response = self._login('nadie@sistransp.app', 'x')
         self.assertEqual(response.status_code, 400)  # no existe: no hay atajo
 
-    def test_easy_passwords(self):
+    def test_password_template(self):
         call_command('crear_evaluadores', universidad='EVAL-U', salida=str(self.out),
-                     claves_faciles=True, stdout=StringIO())
-        self.assertEqual(self._login(evaluator_email(4, 'admin'), 'Exp4.admin').status_code, 200)
-        self.assertEqual(self._login(evaluator_email(4, 'auditor'), 'Exp4.auditor').status_code, 200)
+                     plantilla='Prueba{n}-{perfil}X', stdout=StringIO())
+        self.assertEqual(self._login(evaluator_email(4, 'admin'), 'Prueba4-adminX').status_code, 200)
+        self.assertEqual(self._login(evaluator_email(4, 'auditor'), 'Prueba4-auditorX').status_code, 200)

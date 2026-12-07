@@ -5,11 +5,12 @@ con clave aleatoria. Las claves se guardan en un archivo de texto (no en la base
 datos ni en la consola) para copiarlas en el correo de cada evaluador.
 
     python manage.py crear_evaluadores --universidad UTI-TEST
-    python manage.py crear_evaluadores --universidad UTI-TEST --claves-faciles
+    python manage.py crear_evaluadores --universidad UTI-TEST --plantilla '<plantilla>'
     python manage.py crear_evaluadores --desactivar      # al terminar la evaluación
 
-Con --claves-faciles la clave es predecible (Exp1.admin, Exp1.auditor, …): úsela
-solo durante la evaluación y desactive las cuentas al terminar.
+--plantilla fija claves recordables a partir de un patrón con {n} (número de
+evaluador) y {perfil} (admin/auditor). El patrón se escribe solo en el servidor,
+nunca en el repositorio; desactive las cuentas al terminar la evaluación.
 """
 import os
 import secrets
@@ -50,8 +51,8 @@ class Command(BaseCommand):
         parser.add_argument('--universidad', help='Sigla de la universidad asignada a las cuentas de Administrador Universitario.')
         parser.add_argument('--salida', default='evaluadores_credenciales.txt',
                             help='Archivo donde se escriben usuarios y claves (por defecto en la carpeta actual).')
-        parser.add_argument('--claves-faciles', action='store_true',
-                            help='Claves predecibles ExpN.admin / ExpN.auditor en lugar de aleatorias.')
+        parser.add_argument('--plantilla',
+                            help='Patrón de clave con {n} y {perfil} en lugar de claves aleatorias.')
         parser.add_argument('--desactivar', action='store_true',
                             help='Desactiva las cuentas de evaluadores al terminar la evaluación.')
 
@@ -88,8 +89,8 @@ class Command(BaseCommand):
             lines.append(f'===== EXP{number} =====')
             for profile, role_id, label in PROFILES:
                 email = evaluator_email(number, profile)
-                password = (validate_password(f'Exp{number}.{profile}') if options['claves_faciles']
-                            else generate_password())
+                password = (validate_password(options['plantilla'].format(n=number, perfil=profile))
+                            if options['plantilla'] else generate_password())
                 user = AppUser.objects.filter(email_hash=hash_email(email)).first()
                 assigned = university if role_id != 4 else None
                 if user:
