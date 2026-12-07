@@ -1,6 +1,6 @@
 """Controladores de auditoría: consulta de acciones y errores, resumen y eventos del cliente."""
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone as dt_timezone
 
 from django.db.models import Count, Q
 from django.http import JsonResponse
@@ -40,6 +40,19 @@ def _date(value, end=False):
     if end:
         day += timedelta(days=1)
     return timezone.make_aware(day) if timezone.is_naive(day) else day
+
+
+def _iso(value):
+    """Fecha en ISO con su zona horaria, en hora de Ecuador.
+
+    Las columnas de auditoría son «timestamp without time zone» y se graban en UTC
+    (la conexión usa UTC). Sin la zona, el navegador las leería como hora local.
+    """
+    if not value:
+        return None
+    if timezone.is_naive(value):
+        value = timezone.make_aware(value, dt_timezone.utc)
+    return timezone.localtime(value).isoformat()
 
 
 def _users(ids):
@@ -106,7 +119,7 @@ def list_audit_errors(request):
                 "error_code": e.error_code,
                 "error_message": message,
                 "stack_trace": decrypt_field(e.stack_trace) if e.stack_trace else None,
-                "created_at": e.created_at.isoformat() if e.created_at else None,
+                "created_at": _iso(e.created_at),
             }
             if query and query not in " ".join(str(v or "") for v in (message, e.error_code, e.function_name, e.module, item["user_name"])).lower():
                 continue
@@ -152,7 +165,7 @@ def list_audit_logs(request):
                 "table_name": l.table_name,
                 "record_id": l.record_id,
                 "description": l.description,
-                "created_at": l.created_at.isoformat() if l.created_at else None,
+                "created_at": _iso(l.created_at),
             }
             for l in rows
         ]
@@ -175,7 +188,7 @@ def audit_summary(request):
         return JsonResponse({"error": "Método no permitido"}, status=405)
     try:
         now = timezone.now()
-        today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        today = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
         week = now - timedelta(days=7)
         logs, errors = AuditLog.objects.all(), AuditError.objects.all()
         top = list(logs.filter(created_at__gte=week, user_id__isnull=False)

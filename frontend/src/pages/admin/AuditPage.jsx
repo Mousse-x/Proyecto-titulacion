@@ -4,7 +4,7 @@ import ErrorNotice from '../../components/common/ErrorNotice';
 
 const PAGE_SIZE = 200;
 
-const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString('es-EC', { dateStyle: 'short', timeStyle: 'medium' }) : '—');
+const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString('es-EC', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'America/Guayaquil' }) : '—');
 
 const MODULE_LABELS = {
   auth: 'Autenticación', autenticacion: 'Autenticación', usuarios: 'Usuarios', universidades: 'Universidades',
