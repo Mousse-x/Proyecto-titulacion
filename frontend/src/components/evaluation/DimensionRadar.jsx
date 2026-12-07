@@ -11,28 +11,36 @@ function RadarTooltip({ active, payload }) {
   return (
     <div className="eval-radar-tooltip">
       <div className="eval-radar-tooltip-name">{d.code} · {d.name}</div>
-      <div className="eval-radar-tooltip-score" style={{ color: d.rawScore == null ? 'var(--warning)' : scoreInk(d.rawScore) }}>
-        {d.rawScore == null ? 'Pendiente' : `${Number(d.rawScore).toFixed(1)} %`}
+      <div className="eval-radar-tooltip-score" style={{ color: d.rawScore == null ? (d.emptyColor || 'var(--warning)') : scoreInk(d.rawScore) }}>
+        {d.rawScore == null ? d.emptyLabel : `${Number(d.rawScore).toFixed(1)} %`}
       </div>
-      <div className="eval-radar-tooltip-meta">{d.met}/{d.total} indicadores cumplen</div>
+      {d.meta && <div className="eval-radar-tooltip-meta">{d.meta}</div>}
     </div>
   );
 }
 
-/* Radar de las dimensiones D1–D8; al pulsar un vértice, etiqueta o fila se filtra esa dimensión. */
-export default function DimensionRadar({ dimensions, indicators, selected, onSelect }) {
+/* Radar de las dimensiones D1–D8; al pulsar un vértice, etiqueta o fila se filtra esa dimensión.
+   `describe(dimension)` permite a cada componente (internacional o LOTAIP) dar su propio
+   texto de detalle y etiqueta para dimensiones sin nota. */
+const describeIndicators = (indicators) => (d) => {
+  const items = (indicators || []).filter((i) => i.dimension === d.code);
+  return { meta: `${items.filter((i) => i.status === 'CUMPLE').length}/${items.length} indicadores cumplen`, emptyLabel: 'Pendiente', emptyShort: 'Pend.' };
+};
+
+export default function DimensionRadar({ dimensions, indicators, describe, selected, onSelect }) {
   // Datos estables: el crecimiento del polígono es solo CSS (ver .eval-radar-area), así ejes y etiquetas no se redibujan.
-  const data = useMemo(() => (dimensions || []).map((d) => {
-    const items = indicators.filter((i) => i.dimension === d.code);
-    return {
+  const data = useMemo(() => {
+    const info = describe || describeIndicators(indicators);
+    return (dimensions || []).map((d) => ({
       code: d.code,
       name: d.name,
       rawScore: d.score,
       score: d.score == null ? 0 : Math.max(0, Math.min(100, Number(d.score))),
-      met: items.filter((i) => i.status === 'CUMPLE').length,
-      total: items.length,
-    };
-  }), [dimensions, indicators]);
+      emptyLabel: 'Pendiente',
+      emptyShort: 'Pend.',
+      ...info(d),
+    }));
+  }, [dimensions, indicators, describe]);
   // Recharts recrea polígono y puntos al seleccionar o al mover el tooltip, así que
   // las animaciones CSS solo se activan por ventanas de tiempo: la entrada al montar
   // (`intro`) y el "salto" del punto justo después de elegirlo (`popCode`).
@@ -90,7 +98,7 @@ export default function DimensionRadar({ dimensions, indicators, selected, onSel
   return (
     <div className="eval-radar-layout">
       <div className={`eval-radar-chart${intro ? ' intro' : ''}`} role="img"
-        aria-label={`Radar de dimensiones: ${data.map((d) => `${d.code} ${d.rawScore == null ? 'pendiente' : `${Number(d.rawScore).toFixed(1)}%`}`).join(', ')}`}>
+        aria-label={`Radar de dimensiones: ${data.map((d) => `${d.code} ${d.rawScore == null ? d.emptyLabel.toLowerCase() : `${Number(d.rawScore).toFixed(1)}%`}`).join(', ')}`}>
         <ResponsiveContainer width="100%" height={400}>
           <RadarChart data={data} outerRadius="78%" margin={{ top: 20, right: 28, bottom: 20, left: 28 }}>
             <PolarGrid gridType="polygon" className="eval-radar-grid" />
@@ -111,8 +119,8 @@ export default function DimensionRadar({ dimensions, indicators, selected, onSel
               onClick={() => toggle(d.code)} aria-pressed={selected === d.code}>
               <span className="eval-code">{d.code}</span>
               <span className="eval-radar-row-name" title={d.name}>{d.name}</span>
-              <span className="eval-radar-row-score" style={{ color: d.rawScore == null ? 'var(--warning)' : scoreInk(d.rawScore) }}>
-                {d.rawScore == null ? 'Pend.' : `${Number(d.rawScore).toFixed(1)}%`}
+              <span className="eval-radar-row-score" style={{ color: d.rawScore == null ? (d.emptyColor || 'var(--warning)') : scoreInk(d.rawScore) }}>
+                {d.rawScore == null ? d.emptyShort : `${Number(d.rawScore).toFixed(1)}%`}
               </span>
             </button>
           </li>

@@ -353,3 +353,9 @@
   .dimbars-tip { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .dimbars-bar { animation: none; } }
+
+/* Nacional: literales de la dimensión activa agrupados por numeral. */
+.eval-numeral-group { margin-bottom: 14px; }
+.eval-numeral-group-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 6px 2px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+.eval-numeral-group-head .eval-numeral-name { flex: 1; min-width: 0; font-size: 0.8rem; -webkit-line-clamp: unset; display: block; }
+.eval-numeral-group-head .eval-numeral-score { margin-top: 0; }

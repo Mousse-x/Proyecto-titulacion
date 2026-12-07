@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import LotaipCriteriaTable from '../LotaipCriteriaTable';
 import { PACKAGE_STATUS, scoreColor, scoreInk } from './evaluationUi';
 import { FilterChips } from './widgets';
+import DimensionRadar from './DimensionRadar';
 
 const OBSERVATION_KIND = [
   [/^✅/u, 'Correcto', 'var(--success)'],
@@ -127,12 +128,26 @@ function PackageCard({ item, open, onToggle, readOnly, canReview, onValidateOne,
   );
 }
 
+/* Numerales LOTAIP de cada dimensión del ITI (familias CN-xx de backend/core/services/transparency_catalog.py;
+   CN-22 corresponde al numeral 22). D6 no tiene numerales nacionales: se evalúa solo con indicadores internacionales. */
+const LOTAIP_DIMENSIONS = [
+  { code: 'D1', name: 'Gobierno e información institucional', numerals: [1] },
+  { code: 'D2', name: 'Planificación, integridad y rendición de cuentas', numerals: [10, 12, 19, 21] },
+  { code: 'D3', name: 'Personal y gestión de talento humano', numerals: [2, 3, 4, 15, 23] },
+  { code: 'D4', name: 'Estudiantes, oferta y servicios universitarios', numerals: [5, 22] },
+  { code: 'D5', name: 'Gestión económica, financiera y contratación', numerals: [6, 7, 8, 9, 11, 13, 18] },
+  { code: 'D6', name: 'Resultados académicos, investigación y vinculación', numerals: [] },
+  { code: 'D7', name: 'Participación, colaboración y acceso a la información', numerals: [14, 16, 17, 24] },
+  { code: 'D8', name: 'Transparencia digital, accesibilidad y datos abiertos', numerals: [20] },
+];
+
+const average = (values) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
+
 export default function LotaipPanel({ packages, numerals, readOnly, canReview, onValidateOne, onSaved, emptyText }) {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [numeralFilter, setNumeralFilter] = useState(null);
+  const [dimensionFilter, setDimensionFilter] = useState(null);
   const [openKey, setOpenKey] = useState(null);
-  const detailRef = useRef(null);
 
   const byNumeral = useMemo(() => {
     const groups = {};
@@ -143,16 +158,41 @@ export default function LotaipPanel({ packages, numerals, readOnly, canReview, o
     return groups;
   }, [packages]);
 
-  // Siempre hay un numeral activo: el elegido o, por defecto, el primero con literales (numeral 1).
-  const firstWithItems = (numerals || []).find((n) => (byNumeral[n.number] || []).length)?.number ?? null;
-  const activeNumeral = numeralFilter != null && (byNumeral[numeralFilter] || []).length ? numeralFilter : firstWithItems;
-  const activeInfo = (numerals || []).find((n) => n.number === activeNumeral) || null;
-  const numeralItems = useMemo(() => byNumeral[activeNumeral] || [], [byNumeral, activeNumeral]);
+  // Nota de cada dimensión = promedio de la nota SITA de sus numerales con resultados.
+  const dimensions = useMemo(() => {
+    const known = new Map((numerals || []).map((n) => [n.number, n]));
+    return LOTAIP_DIMENSIONS.map((d) => {
+      const rows = d.numerals.filter((number) => known.has(number)).map((number) => {
+        const items = byNumeral[number] || [];
+        return { ...known.get(number), items, score: average(items.map(packageScore).filter((v) => v != null)) };
+      });
+      const withItems = rows.filter((r) => r.items.length);
+      return { ...d, rows, published: withItems.length, score: average(withItems.map((r) => r.score).filter((v) => v != null)) };
+    });
+  }, [numerals, byNumeral]);
 
-  // Los contadores de estado se refieren al numeral activo.
+  const describe = useMemo(() => {
+    const byCode = Object.fromEntries(dimensions.map((d) => [d.code, d]));
+    return (d) => {
+      const info = byCode[d.code];
+      if (!info?.rows.length) return { meta: 'Sin numerales LOTAIP en esta dimensión', emptyLabel: 'No aplica', emptyShort: '—', emptyColor: 'var(--text-subtle)' };
+      return {
+        meta: `${info.published}/${info.rows.length} numerales con resultados · ${info.rows.map((r) => r.number).join(', ')}`,
+        emptyLabel: 'Sin resultados', emptyShort: '—', emptyColor: 'var(--text-subtle)',
+      };
+    };
+  }, [dimensions]);
+
+  // Siempre hay una dimensión activa: la elegida o, por defecto, la primera con literales.
+  const firstWithItems = dimensions.find((d) => d.published)?.code ?? dimensions[0].code;
+  const activeCode = dimensions.some((d) => d.code === dimensionFilter) ? dimensionFilter : firstWithItems;
+  const activeDimension = dimensions.find((d) => d.code === activeCode);
+  const dimensionItems = useMemo(() => activeDimension.rows.flatMap((r) => r.items), [activeDimension]);
+
+  // Los contadores de estado se refieren a la dimensión activa.
   const counts = useMemo(() => {
-    const c = { all: numeralItems.length, CUMPLE: 0, parcial: 0, NO_CUMPLE: 0, pendiente: 0 };
-    numeralItems.forEach((item) => {
+    const c = { all: dimensionItems.length, CUMPLE: 0, parcial: 0, NO_CUMPLE: 0, pendiente: 0 };
+    dimensionItems.forEach((item) => {
       const s = item.estado_cumplimiento;
       if (s === 'CUMPLE') c.CUMPLE += 1;
       else if (s === 'CUMPLE_PARCIALMENTE' || s === 'INCOMPLETO') c.parcial += 1;
@@ -160,19 +200,9 @@ export default function LotaipPanel({ packages, numerals, readOnly, canReview, o
       else c.pendiente += 1;
     });
     return c;
-  }, [numeralItems]);
+  }, [dimensionItems]);
 
-  const selectNumeral = (number) => {
-    setNumeralFilter(number);
-    setOpenKey(null);
-    // Lleva al usuario al detalle por literal del numeral elegido.
-    setTimeout(() => {
-      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      detailRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
-    }, 0);
-  };
-
-  const visible = numeralItems.filter((item) => {
+  const matches = (item) => {
     const s = item.estado_cumplimiento;
     const matchesStatus = statusFilter === 'all'
       || (statusFilter === 'parcial' ? ['CUMPLE_PARCIALMENTE', 'INCOMPLETO'].includes(s)
@@ -180,7 +210,8 @@ export default function LotaipPanel({ packages, numerals, readOnly, canReview, o
           : s === statusFilter);
     const text = `${item.literal} ${item.literal_name}`.toLowerCase();
     return matchesStatus && text.includes(query.trim().toLowerCase());
-  });
+  };
+  const visibleCount = dimensionItems.filter(matches).length;
 
   if (!packages.length) {
     return (
@@ -197,65 +228,63 @@ export default function LotaipPanel({ packages, numerals, readOnly, canReview, o
       <div className="card eval-section">
         <div className="eval-section-head">
           <div>
-            <div className="eval-section-title">Cobertura de los 24 numerales</div>
-            <div className="eval-section-sub">El color indica la nota del numeral; selecciona uno para ver el detalle de sus literales.</div>
+            <div className="eval-section-title">Resultado por dimensión</div>
+            <div className="eval-section-sub">Cada dimensión agrupa sus numerales LOTAIP (promedio SITA). Pulsa una dimensión del gráfico o de la lista para ver sus literales debajo.</div>
           </div>
         </div>
-        <div className="eval-numerals">
-          {numerals.map((numeral) => {
-            const items = byNumeral[numeral.number] || [];
-            const scores = items.map(packageScore).filter((v) => v != null);
-            const avg = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
-            return (
-              <button key={numeral.number} type="button"
-                className={`eval-numeral${items.length ? '' : ' missing'}${activeNumeral === numeral.number ? ' active' : ''}`}
-                style={{ '--numeral-color': items.length ? scoreColor(avg) : 'var(--border)' }}
-                onClick={() => items.length && selectNumeral(numeral.number)}
-                aria-pressed={activeNumeral === numeral.number}
-                disabled={!items.length} title={numeral.name}>
-                <div className="eval-numeral-number">Numeral {numeral.number}</div>
-                <div className="eval-numeral-name">{numeral.name}</div>
-                <div className="eval-numeral-score" style={{ color: items.length ? scoreInk(avg) : 'var(--text-subtle)' }}>
-                  {items.length ? (avg == null ? 'Sin nota' : `SITA ${avg.toFixed(1)}`) : 'No publicado'}
-                </div>
-              </button>
-            );
-          })}
-        </div>
+        <DimensionRadar dimensions={dimensions} describe={describe}
+          selected={activeCode} onSelect={(code) => { setDimensionFilter(code); setOpenKey(null); }} />
       </div>
 
-      <div className="eval-section eval-detail-anchor" ref={detailRef}>
-        <div className="eval-section-head">
-          <div>
-            <div className="eval-section-title">
-              Detalle por literal{activeInfo ? ` · Numeral ${activeInfo.number}` : ''}
-            </div>
-            <div className="eval-section-sub">
-              {activeInfo?.name ? `${activeInfo.name}. ` : ''}Abre un literal para ver sus criterios, comprobaciones, documentos y observaciones.
-            </div>
-          </div>
-          <span className="tag">{visible.length} de {numeralItems.length} paquetes</span>
-        </div>
-        <div className="eval-toolbar">
-          <input className="form-input" value={query} onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar literal o requisito…" aria-label="Buscar literal" />
-          <FilterChips value={statusFilter} onChange={setStatusFilter} options={[
-            { value: 'all', label: 'Todos', count: counts.all },
-            { value: 'CUMPLE', label: 'Cumple', count: counts.CUMPLE, color: 'var(--success)' },
-            { value: 'parcial', label: 'Parcial', count: counts.parcial, color: 'var(--warning)' },
-            { value: 'NO_CUMPLE', label: 'No cumple', count: counts.NO_CUMPLE, color: 'var(--danger)' },
-            { value: 'pendiente', label: 'Pendiente', count: counts.pendiente, color: 'var(--text-subtle)' },
-          ]} />
-        </div>
-        <div className="eval-list">
-          {visible.map((item) => (
-            <PackageCard key={item.packageKey} item={item} open={openKey === item.packageKey}
-              onToggle={() => setOpenKey(openKey === item.packageKey ? null : item.packageKey)}
-              readOnly={readOnly} canReview={canReview} onValidateOne={onValidateOne} onSaved={onSaved} />
-          ))}
-          {!visible.length && <div className="card"><div className="empty-state"><h4>Ningún literal del numeral {activeNumeral} coincide con el filtro</h4></div></div>}
-        </div>
+      <div className="eval-toolbar">
+        <input className="form-input" value={query} onChange={(e) => setQuery(e.target.value)}
+          placeholder="Buscar literal o requisito…" aria-label="Buscar literal" />
+        <FilterChips value={statusFilter} onChange={setStatusFilter} options={[
+          { value: 'all', label: 'Todos', count: counts.all },
+          { value: 'CUMPLE', label: 'Cumple', count: counts.CUMPLE, color: 'var(--success)' },
+          { value: 'parcial', label: 'Parcial', count: counts.parcial, color: 'var(--warning)' },
+          { value: 'NO_CUMPLE', label: 'No cumple', count: counts.NO_CUMPLE, color: 'var(--danger)' },
+          { value: 'pendiente', label: 'Pendiente', count: counts.pendiente, color: 'var(--text-subtle)' },
+        ]} />
       </div>
+
+      <section key={activeDimension.code}>
+        <div className="eval-group-title">
+          <h3>{activeDimension.code} · {activeDimension.name}</h3>
+          <span className="tag">{visibleCount} de {dimensionItems.length} literales</span>
+        </div>
+        {!activeDimension.rows.length && (
+          <div className="card"><div className="empty-state">
+            <h4>Esta dimensión no tiene numerales LOTAIP</h4>
+            <p>Se evalúa solo con indicadores internacionales (pestaña Internacional).</p>
+          </div></div>
+        )}
+        {activeDimension.rows.map((row) => {
+          const visible = row.items.filter(matches);
+          if (row.items.length && !visible.length) return null;
+          return (
+            <div key={row.number} className="eval-numeral-group">
+              <div className="eval-numeral-group-head">
+                <span className="eval-numeral-number">Numeral {row.number}</span>
+                <span className="eval-numeral-name">{row.name}</span>
+                <span className="eval-numeral-score" style={{ color: row.items.length ? scoreInk(row.score) : 'var(--text-subtle)' }}>
+                  {row.items.length ? (row.score == null ? 'Sin nota' : `SITA ${row.score.toFixed(1)}`) : 'No publicado'}
+                </span>
+              </div>
+              <div className="eval-list">
+                {visible.map((item) => (
+                  <PackageCard key={item.packageKey} item={item} open={openKey === item.packageKey}
+                    onToggle={() => setOpenKey(openKey === item.packageKey ? null : item.packageKey)}
+                    readOnly={readOnly} canReview={canReview} onValidateOne={onValidateOne} onSaved={onSaved} />
+                ))}
+              </div>
+            </div>
+          );
+        })}
+        {activeDimension.rows.length > 0 && !visibleCount && dimensionItems.length > 0 && (
+          <div className="card"><div className="empty-state"><h4>Ningún literal de {activeDimension.code} coincide con el filtro</h4></div></div>
+        )}
+      </section>
     </>
   );
 }
