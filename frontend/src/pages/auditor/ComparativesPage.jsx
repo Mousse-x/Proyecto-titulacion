@@ -23,8 +23,10 @@ export default function ComparativesPage() {
   const [univB, setUnivB] = useState('');
 
   // Sin elección, se comparan las dos primeras del ranking del período.
+  // A y B nunca pueden ser la misma universidad: B cae en la primera distinta de A.
   const uA = rankings.find((u) => String(u.id) === String(univA)) || rankings[0];
-  const uB = rankings.find((u) => String(u.id) === String(univB)) || rankings[1] || rankings[0];
+  const uB = rankings.find((u) => String(u.id) === String(univB) && u.id !== uA?.id)
+    || rankings.find((u) => u.id !== uA?.id) || uA;
 
   const comparisonRows = useMemo(() => {
     if (!uA || !uB) return [];
@@ -77,7 +79,7 @@ export default function ComparativesPage() {
       ) : (
         <>
           <div className="grid-2" style={{ marginBottom: 24 }}>
-            {[[uA, univA, setUnivA, 'A'], [uB, univB, setUnivB, 'B']].map(([u, val, setter, label]) => {
+            {[[uA, univA, setUnivA, 'A', uB], [uB, univB, setUnivB, 'B', uA]].map(([u, val, setter, label, other]) => {
               const logo = getUniversityLogo(u);
               return (
               <div key={label} className="card">
@@ -97,7 +99,8 @@ export default function ComparativesPage() {
                 </div>
                 <label className="form-label" htmlFor={`cmp-${label}`}>Universidad {label}</label>
                 <select id={`cmp-${label}`} className="form-input" value={u?.id ? String(u.id) : val} onChange={(e) => setter(e.target.value)}>
-                  {rankings.map((item) => <option key={item.id} value={item.id}>{item.name} - {item.full_name}</option>)}
+                  {rankings.filter((item) => item.id === u?.id || item.id !== other?.id)
+                    .map((item) => <option key={item.id} value={item.id}>{item.name} - {item.full_name}</option>)}
                 </select>
                 <div style={{ marginTop: 12, display: 'flex', gap: 8 }}>
                   <Badge status={`${u?.evaluated_documents || 0} documentos`} />
@@ -136,7 +139,7 @@ export default function ComparativesPage() {
               <span className="tag">{uA?.name} vs {uB?.name}</span>
             </div>
             {uA?.id === uB?.id && (
-              <div className="alert alert-info" style={{ marginBottom: 12 }}>Estás comparando la misma universidad. Elige otra en el selector «Universidad B».</div>
+              <div className="alert alert-info" style={{ marginBottom: 12 }}>Solo hay una universidad evaluada en este período; elige otro período para comparar.</div>
             )}
             {comparisonRows.map((row) => {
               const diff = Number((row.a - row.b).toFixed(2));
