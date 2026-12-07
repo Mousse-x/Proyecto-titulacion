@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { NAV_BY_ROLE, pageKey } from '../components/layout/navConfig';
 import {
@@ -85,6 +85,7 @@ export default function HelpPage() {
   const sections = useMemo(() => SECTION_ORDER[group].map((id) => SECTION_BY_ID[id]), [group]);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState('inicio-rapido');
+  const { hash } = useLocation();
   const q = normalize(query.trim());
   const match = (...texts) => !q || texts.some((t) => normalize(t).includes(q));
 
@@ -119,6 +120,21 @@ export default function HelpPage() {
     glosario: glossary.length > 0,
   };
   const anyVisible = Object.values(visible).some(Boolean);
+
+  /* Al llegar con un enlace /ayuda#seccion (p. ej. «¿Qué mide cada dimensión?»), baja hasta esa sección y la resalta. */
+  useEffect(() => {
+    const id = decodeURIComponent(hash.replace(/^#/, ''));
+    if (!SECTION_BY_ID[id]) return undefined;
+    const timer = setTimeout(() => {
+      const node = document.getElementById(id);
+      if (!node) return;
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      node.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+      node.classList.add('help-section-target');
+      setTimeout(() => node.classList.remove('help-section-target'), 1800);
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [hash]);
 
   /* Resalta en el índice la sección que se está leyendo. */
   useEffect(() => {
