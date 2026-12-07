@@ -1,5 +1,6 @@
 import epnLogo from '../assets/university-logos/epn.png';
 import espeLogo from '../assets/university-logos/espe.png';
+import espochLogo from '../assets/university-logos/espoch.png';
 import unlLogo from '../assets/university-logos/unl.jpg';
 
 const normalizeText = (value = '') =>
@@ -19,6 +20,11 @@ const LOGOS = [
     logo: espeLogo,
     acronyms: ['ESPE'],
     names: ['UNIVERSIDAD DE LAS FUERZAS ARMADAS ESPE'],
+  },
+  {
+    logo: espochLogo,
+    acronyms: ['ESPOCH'],
+    names: ['ESCUELA SUPERIOR POLITECNICA DE CHIMBORAZO'],
   },
   {
     logo: unlLogo,

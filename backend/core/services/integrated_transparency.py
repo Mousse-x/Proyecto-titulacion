@@ -78,6 +78,9 @@ SEARCH_STRATEGY_VERSION = 'web-evidence-criteria-v19'
 # resultados, búsquedas y mapa del sitio se guardan con esta clave de mes y cada
 # ITI mensual combina el LOTAIP del mes con el resultado internacional anual.
 ANNUAL_RESULT_MONTH = 0
+# Resultado corregido por un revisor (comando aplicar_revision_internacional):
+# una reevaluación automática no lo sobrescribe.
+MANUAL_REVIEW_ORIGIN = 'revision_manual'
 
 # Modos de lectura que no provienen de una descarga directa propia. Pueden
 # acreditar CUMPLE o PARCIAL, pero nunca demostrar un incumplimiento.
@@ -2601,6 +2604,18 @@ def _save_prepared_result(university, period_id, month, prepared, judged=None, e
             justification=_database_text(judged.get('justification')),
         )
     # Los resultados web son anuales, sea cual sea el mes desde el que se evaluó.
+    reviewed = IntegratedIndicatorResult.objects.filter(
+        university=university, period_id=period_id, month=ANNUAL_RESULT_MONTH,
+        indicator=indicator, metadata__origen=MANUAL_REVIEW_ORIGIN,
+    ).first()
+    if reviewed:
+        # Se conserva la revisión manual; el nuevo juicio automático queda como referencia.
+        reviewed.metadata = {**reviewed.metadata, 'reevaluacion_automatica': {
+            'status': str(defaults.get('status', '')), 'score': None if defaults.get('score') is None else str(defaults['score']),
+            'source_url': defaults.get('source_url', ''), 'justification': defaults.get('justification', ''),
+        }}
+        reviewed.save(update_fields=['metadata'])
+        return reviewed
     return IntegratedIndicatorResult.objects.update_or_create(
         university=university, period_id=period_id, month=ANNUAL_RESULT_MONTH,
         indicator=indicator, defaults=defaults,
@@ -3065,7 +3080,7 @@ def _clear_international_run_cache(
     ).delete()
     search_deleted, _ = search_query.delete()
     if invalidate_results:
-        result_query.update(
+        result_query.exclude(metadata__contains={'origen': MANUAL_REVIEW_ORIGIN}).update(
             score=None,
             status=IntegratedIndicatorResult.Status.PENDING,
             source_url='', source_title='', source_location='', evidence_excerpt='',

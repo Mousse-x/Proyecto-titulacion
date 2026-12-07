@@ -29,6 +29,7 @@ from ..models import (
 )
 from ..middleware import require_auth, require_role
 from ..services.integrated_transparency import (
+    _recalculate_after_annual_change,
     clear_international_dimension_cache,
     lotaip_score_rows,
     recalculate_integrated_index,
@@ -799,6 +800,15 @@ def _persist_package_rubric(ev, related, rubric):
     UniversityEvaluationSummary.objects.filter(university_id=ev.university_id, period_id=ev.period_id).delete()
 
 
+def _refresh_integrated_after_review(ev):
+    """Una revisión manual cambia la calificación LOTAIP del paquete: se propaga a
+    los indicadores nacionales del mes y del año y se recalcula el ITI. Sin esto,
+    resolver el último pendiente dejaba el índice provisional (fuera del ranking)."""
+    sync_national_results(ev.university_id, ev.period_id, ev.month)
+    sync_national_results(ev.university_id, ev.period_id, None)
+    _recalculate_after_annual_change(ev.university_id, ev.period_id, ev.month)
+
+
 def _dataset_record(ev, row_number):
     """Fila del conjunto de datos para resultados guardados antes de conservarla."""
     from ..lotaip_engine.parsers import parse_csv
@@ -880,6 +890,7 @@ def lotaip_decide_link(request, ev_id, index):
         except ValueError as exc:
             return JsonResponse({"error": str(exc)}, status=400)
         _persist_package_rubric(ev, related, rubric)
+    _refresh_integrated_after_review(ev)
     invalidate_dashboard_cache()
     criterion = next(c for c in rubric["criterios"] if c["id"] == "verificables")
     _log(user.id, "REVIEW_LOTAIP_LINK",
@@ -918,6 +929,7 @@ def review_lotaip_criteria(request, ev_id):
         except ValueError as exc:
             return JsonResponse({"error": str(exc)}, status=400)
         _persist_package_rubric(ev, related, rubric)
+    _refresh_integrated_after_review(ev)
     invalidate_dashboard_cache()
     _log(user.id, "REVIEW_LOTAIP_CRITERIA", f"Paquete {rubric['unidad']}; criterios: {json.dumps(payload, ensure_ascii=False)}")
     vr.refresh_from_db()

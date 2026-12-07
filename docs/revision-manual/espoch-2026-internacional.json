@@ -1,0 +1,78 @@
+{
+  "universidad": "ESPOCH",
+  "periodo": "Evaluación Marzo 2026",
+  "revision": "Revisión manual de los 34 indicadores internacionales: 27 confirmados, 7 corregidos. Reglas: EVALUATION_ELEMENTS (CUMPLE = todos los elementos; PARCIAL = al menos uno) y ventana anual del período (publicaciones de 2026 hasta la fecha de evaluación; las anteriores valen si son las más recientes y, si son antiguas, como máximo PARCIAL).",
+  "fecha_revision": "2026-12-07",
+  "correcciones": [
+    {
+      "indicador": "IND-03",
+      "estado": "CUMPLE",
+      "puntaje": 1,
+      "fuente_url": "https://www.espoch.edu.ec/autoridades/",
+      "fuente_titulo": "Autoridades - ESPOCH",
+      "ubicacion": "Sección Autoridades: Rectorado y Vicerrectorados",
+      "cita": "Ing. Washington Luna, Ph.D. Teléfono (03) 2998-200 ext. 1302 / info@espoch.edu.ec",
+      "justificacion": "Revisión manual: la página publica el perfil académico y profesional de las autoridades y, para cada una, un contacto institucional propio (extensión y correo del despacho), p. ej. Rector ext. 1302 y Vicerrectorado Académico ext. 1063 / vracademico@espoch.edu.ec. Se acreditan los dos elementos; la evaluación automática no detectó los contactos."
+    },
+    {
+      "indicador": "IND-04",
+      "estado": "CUMPLE",
+      "puntaje": 1,
+      "fuente_url": "https://www.espoch.edu.ec/wp-content/uploads/2025/12/estatuto_espoch.pdf",
+      "fuente_titulo": "Estatuto de la Escuela Superior Politécnica de Chimborazo",
+      "ubicacion": "Página 9 (integración del Consejo Politécnico) y página 10, artículo 31 (atribuciones y deberes)",
+      "cita": "Estará integrado por autoridades, representantes de los profesores y estudiantes.",
+      "justificacion": "Revisión manual: el Estatuto vigente (reformado en 2025) publica la composición del Consejo Politécnico (p. 9) y sus competencias (art. 31, p. 10); la página del Consejo Politécnico publica sus resoluciones desde 1991 y se publican los reglamentos. Se acreditan composición, competencias, reglamentos y actas o acuerdos."
+    },
+    {
+      "indicador": "IND-41",
+      "estado": "CUMPLE",
+      "puntaje": 1,
+      "fuente_url": "https://www.espoch.edu.ec/gestion-investigacion/",
+      "fuente_titulo": "Gestión Investigación - ESPOCH",
+      "ubicacion": "Secciones Proyectos y Convocatorias 2026, 2025, 2024 y 2022; repositorio https://dspace.espoch.edu.ec/",
+      "cita": "Proyectos Convocatorias 2026 2025 2024 2022 Proyectos de Investigación",
+      "justificacion": "Revisión manual: además de la Jornada de Presentación de Resultados de Proyectos de Investigación 2026, la universidad publica sus proyectos de investigación por convocatoria y mantiene en línea su repositorio institucional de tesis (DSpace). Se acreditan resultados de investigación y proyectos, publicaciones o tesis."
+    },
+    {
+      "indicador": "IND-13",
+      "estado": "PARCIAL",
+      "puntaje": 0.5,
+      "fuente_url": "https://www.espoch.edu.ec/wp-content/uploads/2026/02/SEG_PI_0126_Informe_final_evaluacion_Plan_Igualdad_2025-2026.pdf",
+      "fuente_titulo": "Informe de evaluación Plan de Igualdad de la ESPOCH 2025-2026 (corte 2025)",
+      "ubicacion": "Página 1 y Tablas 3 a 5 (nivel de cumplimiento por proyecto y por unidad académica)",
+      "cita": "INFORME DE EVALUACIÓN PLAN DE IGUALDAD DE LA ESPOCH 2025-2026 Corte 2025 DIRECCIÓN DE EVALUACIÓN Y ACREDITACIÓN Febrero 2026",
+      "justificacion": "Revisión manual: la universidad publica el informe de evaluación de su Plan de Igualdad 2025-2026 (febrero 2026) con el nivel de cumplimiento por proyecto y por unidad académica, lo que acredita el elemento igualdad. No se encontró un plan o informe publicado de responsabilidad social ni de sostenibilidad. La evaluación automática no encontró este informe."
+    },
+    {
+      "indicador": "IND-22",
+      "estado": "PARCIAL",
+      "puntaje": 0.5,
+      "fuente_url": "https://fie.espoch.edu.ec/personal-docente",
+      "fuente_titulo": "Personal Docente - Facultad de Informática y Electrónica",
+      "ubicacion": "Listado de docentes con filtro por carrera",
+      "cita": "198 Docentes FIE 34 Titulares 108 Ocasionales Buscar docente Filtrar por carrera",
+      "justificacion": "Revisión manual: la Facultad de Informática y Electrónica publica el perfil de su profesorado organizado por carrera, con hoja de vida y perfil científico de cada docente. Solo se verificó en una de las facultades, por lo que no se acredita para toda la universidad."
+    },
+    {
+      "indicador": "IND-28",
+      "estado": "PARCIAL",
+      "puntaje": 0.5,
+      "fuente_url": "https://www.espoch.edu.ec/wp-content/uploads/2025/12/estatuto_espoch.pdf",
+      "fuente_titulo": "Estatuto de la ESPOCH; formato de requisitos de representantes estudiantiles; informe de tutorías académicas",
+      "ubicacion": "Estatuto p. 9; https://www.espoch.edu.ec/wp-content/uploads/2025/12/formato_para_la_verificacion_de_requisitos_representantes_estudiantiles_.pdf; https://www.espoch.edu.ec/wp-content/uploads/2025/07/6.-INFORME-TUTORIAS-ACADEMICAS-PG.xlsx",
+      "cita": "Estará integrado por autoridades, representantes de los profesores y estudiantes.",
+      "justificacion": "Revisión manual: se acredita la representación estudiantil (representantes estudiantiles en el Consejo Politécnico según el Estatuto y formato de requisitos para representantes estudiantiles de diciembre 2025) y la tutoría (informe de tutorías académicas 2025). No se encontró información publicada sobre orientación estudiantil."
+    },
+    {
+      "indicador": "IND-38",
+      "estado": "PARCIAL",
+      "puntaje": 0.5,
+      "fuente_url": "https://www.espoch.edu.ec/wp-content/uploads/2024/01/Literal-g1-ESTADOS-FINANCIEROS-DICIEMBRE-2023.pdf",
+      "fuente_titulo": "Literal g1) Estados financieros diciembre 2023",
+      "ubicacion": "Página de transparencia 2024 (https://www.espoch.edu.ec/2024-2/)",
+      "cita": "Literal g1) ESTADOS FINANCIEROS DICIEMBRE 2023",
+      "justificacion": "Revisión manual: los estados financieros más recientes publicados son los de diciembre de 2023 (enero 2024); siguen publicados pero son antiguos y no se acompaña una memoria o explicación financiera. Se acredita parcialmente."
+    }
+  ]
+}
