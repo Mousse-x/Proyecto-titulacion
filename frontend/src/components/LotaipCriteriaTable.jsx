@@ -74,7 +74,52 @@ function CheckItem({ item }) {
   );
 }
 
-function CriterionRow({ criterion, open, onToggle }) {
+/* Calificación manual de un criterio que el sistema no pudo resolver solo. */
+function ManualGrade({ criterion, onSubmit }) {
+  const [value, setValue] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const options = criterion.opciones || [];
+  const save = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await onSubmit(criterion, options[Number(value)], note.trim());
+    } catch (err) {
+      setError(err.response?.data?.error || 'No se pudo guardar la calificación manual.');
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="crit-manual">
+      <div className="crit-subtitle">Calificación manual</div>
+      <p className="crit-muted" style={{ margin: '0 0 8px', fontSize: '0.8125rem' }}>
+        Revisa la información publicada y registra tu decisión. Quedará firmada con tu usuario en la auditoría.
+      </p>
+      <div role="radiogroup" aria-label={`Calificación de ${criterion.criterio}`} style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 8 }}>
+        {options.map((option, index) => (
+          <label key={String(option)} style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+            <input type="radio" name={`manual-${criterion.id}`} value={index}
+              checked={value === String(index)} onChange={(e) => setValue(e.target.value)} />
+            {criterionGrade({ aplica: true, calificacion: option }).label}
+          </label>
+        ))}
+      </div>
+      <textarea className="form-input" rows={3} maxLength={6000} value={note}
+        placeholder="Fundamento de la decisión (obligatorio)" aria-label="Fundamento de la decisión"
+        onChange={(e) => setNote(e.target.value)} style={{ width: '100%' }} />
+      {error && <div role="alert" className="alert alert-danger" style={{ marginTop: 8 }}>{error}</div>}
+      <button type="button" className="btn btn-sm btn-primary" style={{ marginTop: 8 }}
+        disabled={busy || value === '' || !note.trim()} onClick={save}
+        title={value === '' || !note.trim() ? 'Elige una calificación y escribe el fundamento' : undefined}>
+        {busy ? 'Guardando…' : 'Guardar calificación'}
+      </button>
+    </div>
+  );
+}
+
+function CriterionRow({ criterion, open, onToggle, canReview, onManualGrade }) {
   const tone = toneOf(criterion);
   const grade = criterionGrade(criterion);
   const abbr = ABBR[criterion.id];
@@ -118,13 +163,14 @@ function CriterionRow({ criterion, open, onToggle }) {
               </ul>
             </>
           )}
+          {canReview && tone === 'pending' && <ManualGrade criterion={criterion} onSubmit={onManualGrade} />}
         </div>
       )}
     </li>
   );
 }
 
-export default function LotaipCriteriaTable({ result, onSaved }) {
+export default function LotaipCriteriaTable({ result, canReview = false, onSaved }) {
   const rubric = result.rubrica_lotaip;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -147,6 +193,19 @@ export default function LotaipCriteriaTable({ result, onSaved }) {
     } finally {
       setBusy(false);
     }
+  };
+
+  /* El backend exige los seis criterios: se reenvían los demás tal como están. */
+  const manualGrade = async (target, value, note) => {
+    const criterios = rubric.criterios.map((c) => {
+      if (!c.aplica) return { id: c.id, calificacion: null };
+      if (c.id === target.id) return { id: c.id, calificacion: value, observacion: `Revisión manual: ${note}`.slice(0, 6000) };
+      return { id: c.id, calificacion: c.calificacion ?? null, observacion: String(c.observacion || 'Sin observaciones.').slice(0, 6000) };
+    });
+    const today = new Date();
+    const fecha = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    await validationApi.reviewCriteria(result.evidence_id, { criterios, fecha_monitoreo: fecha });
+    await onSaved?.();
   };
 
   return (
@@ -173,7 +232,8 @@ export default function LotaipCriteriaTable({ result, onSaved }) {
       <ul className="crit-list">
         {applicable.map((criterion) => (
           <CriterionRow key={criterion.id} criterion={criterion} open={openId === criterion.id}
-            onToggle={() => setOpenId(openId === criterion.id ? null : criterion.id)} />
+            onToggle={() => setOpenId(openId === criterion.id ? null : criterion.id)}
+            canReview={canReview} onManualGrade={manualGrade} />
         ))}
       </ul>
 
@@ -184,7 +244,7 @@ export default function LotaipCriteriaTable({ result, onSaved }) {
       )}
 
       <div className="crit-foot">
-        El SITA es el promedio de CTA, ETA, RP y CI. Pulsa un criterio para ver el detalle.
+        El SITA es el promedio de CTA, ETA, RP y CI. Pulsa un criterio para ver el detalle{canReview && hasPending ? ' o calificar manualmente uno pendiente' : ''}.
         {' '}Motor {result.engine_version || rubric.engine_version || rubric.version}
         {rubric.verificado_en && ` · comprobado el ${new Date(rubric.verificado_en).toLocaleString('es-EC', { dateStyle: 'short', timeStyle: 'short' })}`}
         {rubric.fuente && <> · <a href={rubric.fuente} target="_blank" rel="noreferrer">instructivo de referencia</a></>}
