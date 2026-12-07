@@ -60,6 +60,11 @@ def _university_access_error(user, univ_id):
     return None
 
 
+# Roles que pueden resolver los pendientes LOTAIP (dar el visto bueno manual):
+# administrador, administrador universitario y auditor.
+REVIEWER_ROLES = [1, 2, 4]
+
+
 # ─── Una sola evaluación a la vez en todo el sistema ────────────────
 
 # Clave arbitraria del candado consultivo de PostgreSQL para crear ejecuciones.
@@ -828,7 +833,7 @@ def _dataset_record(ev, row_number):
 @csrf_exempt
 def lotaip_pending_links(request, univ_id):
     """Cola de enlaces que el verificador no pudo comprobar (p. ej. Cloudflare)."""
-    _, err = require_role(request, [1, 4])
+    _, err = require_role(request, REVIEWER_ROLES)
     if err: return err
     if request.method != "GET": return JsonResponse({"error": "Método no permitido"}, status=405)
     try:
@@ -866,7 +871,7 @@ def lotaip_pending_links(request, univ_id):
 @csrf_exempt
 def lotaip_decide_link(request, ev_id, index):
     """Aprueba o rechaza un enlace pendiente y recalcula el paquete."""
-    user, err = require_role(request, [1, 4])
+    user, err = require_role(request, REVIEWER_ROLES)
     if err: return err
     if request.method != "POST": return JsonResponse({"error": "Método no permitido"}, status=405)
     try:
@@ -902,7 +907,7 @@ def lotaip_decide_link(request, ev_id, index):
 @csrf_exempt
 def review_lotaip_criteria(request, ev_id):
     """Revisión con fundamento por criterio para el paquete completo del formato."""
-    user, err = require_role(request, [1, 4])  # administrador o auditor
+    user, err = require_role(request, REVIEWER_ROLES)
     if err:
         return err
     if request.method != "POST":
@@ -954,7 +959,7 @@ def lotaip_run_detail(request, run_id):
 
 @csrf_exempt
 def lotaip_link_review_queue(request, run_id):
-    user, err = require_role(request, [1, 4])
+    user, err = require_role(request, REVIEWER_ROLES)
     if err: return err
     try: run = LotaipEvaluationRun.objects.get(id=run_id)
     except LotaipEvaluationRun.DoesNotExist: return JsonResponse({"error":"Ejecución no encontrada"}, status=404)
@@ -972,7 +977,7 @@ def lotaip_link_review_queue(request, run_id):
 
 @csrf_exempt
 def lotaip_link_review_decide(request, item_id):
-    user, err = require_role(request, [1, 4])
+    user, err = require_role(request, REVIEWER_ROLES)
     if err: return err
     if request.method != "POST": return JsonResponse({"error":"Método no permitido"},status=405)
     try: payload=json.loads(request.body); item=LotaipLinkReview.objects.get(id=item_id)
@@ -997,7 +1002,7 @@ def lotaip_numerals(request):
 @csrf_exempt
 def manual_review_item(request, ev_id):
     """Audita una excepción sin borrar el resultado automático original."""
-    user, err = require_role(request, [1, 4])
+    user, err = require_role(request, REVIEWER_ROLES)
     if err: return err
     if request.method != "POST": return JsonResponse({"error": "Método no permitido"}, status=405)
     try: payload = json.loads(request.body)

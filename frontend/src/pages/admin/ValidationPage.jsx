@@ -352,7 +352,7 @@ export default function ValidationPage({ readOnly = false }) {
   const componentScores = integrated?.component_scores || {};
   const internationalComponent = componentScores.international || null;
   const webIndicators = (integrated?.indicators || []).filter((indicator) => indicator.classification !== 'NACIONAL');
-  const canReview = [1, 4].includes(Number(user?.role_id));
+  const canReview = [1, 2, 4].includes(Number(user?.role_id));
 
   /* Desde las tarjetas de índice: abre la pestaña y desplaza hasta ella. */
   const selectTabAndScroll = (tab) => {
