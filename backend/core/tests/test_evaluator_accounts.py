@@ -43,16 +43,16 @@ class EvaluatorAccountsTests(TestCase):
         return self.client.post('/api/auth/login/', data=json.dumps({'email': email, 'password': password}),
                                 content_type='application/json')
 
-    def test_creates_ten_accounts_with_roles_university_and_valid_passwords(self):
+    def test_creates_twelve_accounts_with_roles_university_and_valid_passwords(self):
         text = self._create()
         users = AppUser.objects.filter(email_hash__in=[
-            hash_email(evaluator_email(n, p)) for n in range(1, 6) for p in ('admin', 'auditor')
+            hash_email(evaluator_email(n, p)) for n in range(1, 7) for p in ('admin', 'auditor')
         ])
-        self.assertEqual(users.count(), 10)
-        self.assertEqual(users.filter(role_id=2, university=self.university).count(), 5)
-        self.assertEqual(users.filter(role_id=4, university__isnull=True).count(), 5)
+        self.assertEqual(users.count(), 12)
+        self.assertEqual(users.filter(role_id=2, university=self.university).count(), 6)
+        self.assertEqual(users.filter(role_id=4, university__isnull=True).count(), 6)
         passwords = re.findall(r'Clave:   (\S+)', text)
-        self.assertEqual(len(set(passwords)), 10)
+        self.assertEqual(len(set(passwords)), 12)
         for password in passwords:
             validate_password(password)
 
@@ -88,3 +88,15 @@ class EvaluatorAccountsTests(TestCase):
                      plantilla='Prueba{n}-{perfil}X', stdout=StringIO())
         self.assertEqual(self._login(evaluator_email(4, 'admin'), 'Prueba4-adminX').status_code, 200)
         self.assertEqual(self._login(evaluator_email(4, 'auditor'), 'Prueba4-auditorX').status_code, 200)
+
+    def test_single_evaluator_leaves_others_untouched(self):
+        text = self._create()
+        old = self._password(text, evaluator_email(1, 'admin'))
+        call_command('crear_evaluadores', universidad='EVAL-U', salida=str(self.out), evaluador=6,
+                     plantilla='Exp{n}.{perfil}', stdout=StringIO())
+        self.assertNotIn('EXP1', self.out.read_text(encoding='utf-8'))
+        self.assertEqual(self._login(evaluator_email(1, 'admin'), old).status_code, 200)
+        admin = self._login(evaluator_email(6, 'admin'), 'Exp6.admin')
+        self.assertEqual(admin.status_code, 200)
+        self.assertNotIn('requires_2fa', admin.json())
+        self.assertEqual(self._login(evaluator_email(6, 'auditor'), 'Exp6.auditor').status_code, 200)

@@ -1,4 +1,4 @@
-"""Cuentas de los evaluadores expertos de la evaluación heurística (EXP1–EXP5).
+"""Cuentas de los evaluadores expertos de la evaluación heurística (EXP1–EXP6).
 
 Cada evaluador recibe dos cuentas: Administrador Universitario y Auditor. Estas
 cuentas, y las de TWO_FACTOR_EXEMPT_EMAILS, inician sesión sin código 2FA para que
@@ -7,7 +7,7 @@ EVALUATOR_ACCOUNTS_SKIP_2FA=False al terminar la evaluación.
 """
 from django.conf import settings
 
-EVALUATOR_COUNT = 5
+EVALUATOR_COUNT = 6
 EVALUATOR_DOMAIN = 'sistransp.app'
 ADMIN_UNI_ROLE_ID = 2
 AUDITOR_ROLE_ID = 4

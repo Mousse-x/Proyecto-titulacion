@@ -1,4 +1,4 @@
-"""Crea las cuentas de los evaluadores de usabilidad (EXP1–EXP5).
+"""Crea las cuentas de los evaluadores de usabilidad (EXP1–EXP6).
 
 Cada evaluador recibe una cuenta de Administrador Universitario y otra de Auditor,
 con clave aleatoria. Las claves se guardan en un archivo de texto (no en la base de
@@ -6,11 +6,13 @@ datos ni en la consola) para copiarlas en el correo de cada evaluador.
 
     python manage.py crear_evaluadores --universidad UTI-TEST
     python manage.py crear_evaluadores --universidad UTI-TEST --plantilla '<plantilla>'
+    python manage.py crear_evaluadores --universidad UTI-TEST --evaluador 6   # solo EXP6
     python manage.py crear_evaluadores --desactivar      # al terminar la evaluación
 
 --plantilla fija claves recordables a partir de un patrón con {n} (número de
 evaluador) y {perfil} (admin/auditor). El patrón se escribe solo en el servidor,
 nunca en el repositorio; desactive las cuentas al terminar la evaluación.
+--evaluador N crea o restablece solo las dos cuentas de EXPN; las demás no cambian.
 """
 import os
 import secrets
@@ -45,7 +47,7 @@ def generate_password(length=14):
 
 
 class Command(BaseCommand):
-    help = 'Crea (o restablece) las 10 cuentas de los evaluadores EXP1–EXP5, o las desactiva.'
+    help = 'Crea (o restablece) las cuentas de los evaluadores EXP1–EXP6 (o solo una con --evaluador), o las desactiva.'
 
     def add_arguments(self, parser):
         parser.add_argument('--universidad', help='Sigla de la universidad asignada a las cuentas de Administrador Universitario.')
@@ -53,6 +55,8 @@ class Command(BaseCommand):
                             help='Archivo donde se escriben usuarios y claves (por defecto en la carpeta actual).')
         parser.add_argument('--plantilla',
                             help='Patrón de clave con {n} y {perfil} en lugar de claves aleatorias.')
+        parser.add_argument('--evaluador', type=int,
+                            help=f'Número de evaluador (1–{EVALUATOR_COUNT}) para crear o restablecer solo sus cuentas.')
         parser.add_argument('--desactivar', action='store_true',
                             help='Desactiva las cuentas de evaluadores al terminar la evaluación.')
 
@@ -64,6 +68,12 @@ class Command(BaseCommand):
             )
             self.stdout.write(self.style.SUCCESS(f'{count} cuentas de evaluadores desactivadas.'))
             return
+
+        numbers = range(1, EVALUATOR_COUNT + 1)
+        if options['evaluador'] is not None:
+            if options['evaluador'] not in numbers:
+                raise CommandError(f'--evaluador debe estar entre 1 y {EVALUATOR_COUNT}.')
+            numbers = [options['evaluador']]
 
         university = None
         if options['universidad']:
@@ -85,7 +95,7 @@ class Command(BaseCommand):
             '',
         ]
         created = updated = 0
-        for number in range(1, EVALUATOR_COUNT + 1):
+        for number in numbers:
             lines.append(f'===== EXP{number} =====')
             for profile, role_id, label in PROFILES:
                 email = evaluator_email(number, profile)

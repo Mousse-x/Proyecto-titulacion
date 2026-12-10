@@ -283,7 +283,7 @@ TWO_FACTOR_EXEMPT_EMAILS = {
     for e in os.environ.get('TWO_FACTOR_EXEMPT_EMAILS', 'admin@gmail.com,adminuni@gmail.com').split(',')
     if e.strip()
 }
-# Cuentas de los evaluadores de usabilidad (exp1..exp5) sin 2FA; poner False al terminar.
+# Cuentas de los evaluadores de usabilidad (exp1..exp6) sin 2FA; poner False al terminar.
 EVALUATOR_ACCOUNTS_SKIP_2FA = os.environ.get('EVALUATOR_ACCOUNTS_SKIP_2FA', 'True').lower() in ('1', 'true', 'yes')
 LOTAIP_MAX_DOWNLOAD_BYTES = int(os.environ.get('LOTAIP_MAX_DOWNLOAD_BYTES', str(32 * 1024 * 1024)))
 # Verificables: espera antes de repetir una descarga con corte, 429 o 5xx, y filas

@@ -108,7 +108,7 @@ function crearCuestionario() {
     'Instrumento para la inspección individual de la interfaz de SisTransp por evaluadores expertos ' +
     '(Anexo Q). Basado en las diez heurísticas de Nielsen; la escala Likert de cinco niveles es una ' +
     'adaptación metodológica de la investigación.\n\n' +
-    'Los resultados se registran con su código de experto (EXP1–EXP5) y se usan únicamente con fines académicos.'
+    'Los resultados se registran con su código de experto (EXP1–EXP6) y se usan únicamente con fines académicos.'
   );
   form.setCollectEmail(false);
   form.setProgressBar(true);
@@ -125,7 +125,7 @@ function crearCuestionario() {
 
   form.addSectionHeaderItem().setTitle('A. Identificación del evaluador');
   form.addListItem().setTitle('Código del experto')
-    .setChoiceValues(['EXP1', 'EXP2', 'EXP3', 'EXP4', 'EXP5']).setRequired(true);
+    .setChoiceValues(['EXP1', 'EXP2', 'EXP3', 'EXP4', 'EXP5', 'EXP6']).setRequired(true);
   form.addTextItem().setTitle('Área de experiencia').setRequired(true);
   form.addTextItem().setTitle('Versión de SisTransp evaluada').setRequired(true);
   form.addDateItem().setTitle('Fecha de la inspección').setRequired(true);
